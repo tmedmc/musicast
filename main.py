@@ -1,0 +1,83 @@
+#Musicast is a music cast system for local network
+#started 23.11.2026
+
+'''
++play music thru ffmpeg
++set track queue
+release v1.0
++add queue
++add catlogger
+release v1.1
+
+
+-add web interface
+-daemon
+-own files scan
+-database
+-endless scan
+'''
+
+import subprocess
+import random
+import catlogger
+import time
+
+app_name = 'Musicast v1.1'
+trek_path = 'test.mp3'
+playlist_path = 'play.m3u'
+listen_ip = '192.168.7.30'
+listen_port = '8901'
+listen_url = f'http://{listen_ip}:{listen_port}'
+log = catlogger.CatLogger(4)
+
+class QueueIndex:
+    def __init__(self, init: int):
+        self.queue = [0, init]
+
+    def set(self, num: int):
+        self.queue.append(num)
+        if len(self.queue) > 3:
+            self.queue.pop(0)
+            #log.log(f'queue is {self.queue}', 4)
+
+    def get(self, n: int = 0): # -1-prev, 0-current, 1-next
+        match n:
+            case -1:
+                return self.queue[0]
+            case 0:
+                return self.queue[1]
+            case 1:
+                return self.queue[2]
+            case _:
+                return -1
+#class QueueIndex
+
+def scan_playlist(path: str):
+    log.log(f'start scan playlist {path}', 3)
+    tmp = list()
+    with open(path, 'r') as f:
+        for line in f:
+            if not line[0] in ['\r', '\n', ' ', '#']: # if isfile(f'"{line}"'): - not work
+                tmp.append(line.strip()) # ..and cut \n
+    log.log(f'files added: {len(tmp)}', 3)
+    return tmp
+
+# BEGIN
+
+log.log(f'{app_name} started on {listen_url}')
+playlist = scan_playlist(playlist_path)
+queue_index = QueueIndex(random.randint(0, len(playlist)-1))
+
+while True:
+    queue_index.set(random.randint(0, len(playlist)-1)) #set random to next
+    trek_path = playlist[queue_index.get()] #get current from queue
+    log.log(f'play #{queue_index.get()}: {trek_path}', 3)
+    time.sleep(1)
+    try:
+        thread = subprocess.run(
+            args=['ffmpeg', '-re', '-vn', '-stream_loop', '-0', '-i', trek_path, '-c:a', 'libmp3lame', '-b:a', '128k', '-f', 'mp3', '-listen', '1', listen_url],
+            capture_output=True
+        )
+    except subprocess.CalledProcessError:
+        log.log(f'subprocess error on #{queue_index.get()}: {playlist[queue_index.get()]}, file removed from queue', 2)
+        playlist.pop(queue_index.get())
