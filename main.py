@@ -9,22 +9,25 @@ release v1.0
 +add catlogger
 release v1.1
 
+-own files scan
 
 -add web interface
 -daemon
--own files scan
 -database
 -endless scan
 '''
-
+import os
 import subprocess
 import random
 import catlogger
 import time
+import os.path as pth
 
 app_name = 'Musicast v1.1'
+pwd_path = os.getcwd()
 trek_path = 'test.mp3'
 playlist_path = 'play.m3u'
+playlist = []
 listen_ip = '192.168.7.30'
 listen_port = '8901'
 listen_url = f'http://{listen_ip}:{listen_port}'
@@ -52,7 +55,16 @@ class QueueIndex:
                 return -1
 #class QueueIndex
 
-def scan_playlist(path: str):
+def scan_music(path: str): # scan current folder recursively
+    global playlist
+    for i in os.listdir(path):
+        if pth.isfile(pth.join(path, i)):
+            if i.endswith('.mp3'):
+                playlist.append(pth.join(path, i))
+        elif pth.isdir(pth.join(path, i)):
+            scan_music(pth.join(path, i))
+
+def scan_playlist(path: str): # scan *.m3u
     log.log(f'start scan playlist {path}', 3)
     tmp = list()
     with open(path, 'r') as f:
@@ -65,7 +77,8 @@ def scan_playlist(path: str):
 # BEGIN
 
 log.log(f'{app_name} started on {listen_url}')
-playlist = scan_playlist(playlist_path)
+scan_music(pwd_path)
+log.log(f'added music files: {len(playlist)}', 3)
 queue_index = QueueIndex(random.randint(0, len(playlist)-1))
 
 while True:
