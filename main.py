@@ -8,30 +8,44 @@ release v1.0
 +add queue
 +add catlogger
 release v1.1
-
--own files scan
++own files scan
++getting correct local ip
 
 -add web interface
 -daemon
 -database
 -endless scan
+-add auto install ffmpeg
 '''
+
 import os
 import subprocess
 import random
 import catlogger
 import time
 import os.path as pth
+import socket
 
 app_name = 'Musicast v1.1'
 pwd_path = os.getcwd()
-trek_path = 'test.mp3'
 playlist_path = 'play.m3u'
 playlist = []
-listen_ip = '192.168.7.30'
+log = catlogger.CatLogger(4)
+
+def get_local_ip(): # from https://sky.pro/wiki/media/poluchenie-lokalnogo-ip-adresa-na-python/
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect(('10.255.255.255', 1))
+        ip = s.getsockname()[0]
+    except Exception:
+        ip = '127.0.0.1'
+    finally:
+        s.close()
+    return ip
+
+listen_ip = get_local_ip()
 listen_port = '8901'
 listen_url = f'http://{listen_ip}:{listen_port}'
-log = catlogger.CatLogger(4)
 
 class QueueIndex:
     def __init__(self, init: int):
