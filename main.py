@@ -1,7 +1,8 @@
-#Musicast is a music cast system for local network
-#started 23.11.2026
+#!/usr/bin/env python3
+"""
+Musicast is a music cast system for local network
+started 23.11.2026
 
-'''
 +play music thru ffmpeg
 +set track queue
 release v1.0
@@ -16,29 +17,33 @@ release v1.1
 -database
 -endless scan
 -add auto install ffmpeg
-'''
+-use native logger
+"""
 
 import os
+import os.path as pth
+import time
 import subprocess
 import random
 import catlogger
-import time
-import os.path as pth
 import socket
+import threading
+from nicegui import Event, app, ui
 
-app_name = 'Musicast v1.1'
-pwd_path = os.getcwd()
-playlist_path = 'play.m3u'
+app_name = 'Musicast v12'
+app_path = os.getcwd()
 playlist = []
+track_path = ''
 log = catlogger.CatLogger(4)
 
-def get_local_ip(): # from https://sky.pro/wiki/media/poluchenie-lokalnogo-ip-adresa-na-python/
+def get_local_ip(): # AISHIT from https://sky.pro/wiki/media/poluchenie-lokalnogo-ip-adresa-na-python/
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
         s.connect(('10.255.255.255', 1))
         ip = s.getsockname()[0]
-    except Exception:
+    except Exception as e:
         ip = '127.0.0.1'
+        log.log(f'error getting local ip: {e}', 1)
     finally:
         s.close()
     return ip
@@ -47,27 +52,33 @@ listen_ip = get_local_ip()
 listen_port = '8901'
 listen_url = f'http://{listen_ip}:{listen_port}'
 
-class QueueIndex:
-    def __init__(self, init: int):
-        self.queue = [0, init]
 
-    def set(self, num: int):
-        self.queue.append(num)
-        if len(self.queue) > 3:
-            self.queue.pop(0)
-            #log.log(f'queue is {self.queue}', 4)
+class GUI: # aishit from https://github.com/zauberzeug/nicegui/blob/main/examples/threaded_nicegui/main.py
+    """
+    Encapsulates NiceGUI in a separate thread with Event-based communication.
+    This pattern is useful for any scenario where the main thread needs to remain available for other work.
+    """
+    def __init__(self) -> None:
+        self.message = Event[str]()  # broadcast data to all clients currently visiting self.root
 
-    def get(self, n: int = 0): # -1-prev, 0-current, 1-next
-        match n:
-            case -1:
-                return self.queue[0]
-            case 0:
-                return self.queue[1]
-            case 1:
-                return self.queue[2]
-            case _:
-                return -1
-#class QueueIndex
+    def start(self) -> None:
+        """Start the NiceGUI server in a separate thread."""
+        started = threading.Event()
+        app.on_startup(started.set)
+        thread = threading.Thread(target=lambda: ui.run(self.root, reload=False), daemon=True)
+        thread.start()
+        if not started.wait(timeout=3.0):  # wait for the server to start
+            raise RuntimeError('NiceGUI did not start within 3 seconds.')
+
+    def root(self) -> None:
+        """Create the UI for each new visitor."""
+        with ui.header():
+            ui.label(app_name).classes('text-h6')
+        message_label = ui.label('Waiting for CLI input...')
+        with ui.row():
+            ui.button('play')
+            ui.button('next')
+        self.message.subscribe(message_label.set_text)
 
 def scan_music(path: str): # scan current folder recursively
     global playlist
@@ -78,33 +89,40 @@ def scan_music(path: str): # scan current folder recursively
         elif pth.isdir(pth.join(path, i)):
             scan_music(pth.join(path, i))
 
-def scan_playlist(path: str): # scan *.m3u
-    log.log(f'start scan playlist {path}', 3)
-    tmp = list()
-    with open(path, 'r') as f:
-        for line in f:
-            if not line[0] in ['\r', '\n', ' ', '#']: # if isfile(f'"{line}"'): - not work
-                tmp.append(line.strip()) # ..and cut \n
-    log.log(f'files added: {len(tmp)}', 3)
-    return tmp
+def go_next(): # TODO play next track
+    pass
 
 # BEGIN
-
 log.log(f'{app_name} started on {listen_url}')
-scan_music(pwd_path)
+scan_music(app_path)
 log.log(f'added music files: {len(playlist)}', 3)
-queue_index = QueueIndex(random.randint(0, len(playlist)-1))
+#queue_index = QueueIndex(random.randint(0, len(playlist)-1))
+
+def musicast():
+    global track_path
+    while True:
+        track_path = random.choice(playlist) #get current from playlist
+        # app.add_static_files('/static', pwd_path)
+        # track_path = os.path.join('/static', str(os.path.split(track_path)[1]))
+        log.log(f'play {track_path}', 3)
+        cmd = ['ffmpeg', '-re', '-vn', '-stream_loop', '-0', '-i', str(track_path), '-c:a', 'libmp3lame', '-b:a', '128k', '-f', 'mp3', '-listen', '1', listen_url]
+        #cmd = ' '.join(cmd)
+        log.log(f'cmd: {cmd}', 4)
+        time.sleep(2)
+        try:
+            thread = subprocess.run(args=cmd, capture_output=True)
+        # except FileNotFoundError:
+        #     log.log(f'file not found {track_path}', 1)
+        #     time.sleep(3)
+        except Exception as e:
+            log.log(f'some error {e}', 1)
+            time.sleep(4)
+
+gui = GUI()
+gui.start()
+
+thr1 = threading.Thread(target=musicast).start()
 
 while True:
-    queue_index.set(random.randint(0, len(playlist)-1)) #set random to next
-    trek_path = playlist[queue_index.get()] #get current from queue
-    log.log(f'play #{queue_index.get()}: {trek_path}', 3)
-    time.sleep(1)
-    try:
-        thread = subprocess.run(
-            args=['ffmpeg', '-re', '-vn', '-stream_loop', '-0', '-i', trek_path, '-c:a', 'libmp3lame', '-b:a', '128k', '-f', 'mp3', '-listen', '1', listen_url],
-            capture_output=True
-        )
-    except subprocess.CalledProcessError:
-        log.log(f'subprocess error on #{queue_index.get()}: {playlist[queue_index.get()]}, file removed from queue', 2)
-        playlist.pop(queue_index.get())
+    gui.message.emit(track_path)
+    time.sleep(2)
