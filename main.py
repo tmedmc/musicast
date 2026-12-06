@@ -11,8 +11,10 @@ release v1.0
 release v1.1
 +own files scan
 +getting correct local ip
++add web interface
++add skip to next
+release v12 at 06.12.2026
 
--add web interface
 -daemon
 -database
 -endless scan
@@ -34,7 +36,8 @@ app_name = 'Musicast v12'
 app_path = os.getcwd()
 playlist = []
 track_path = ''
-log = catlogger.CatLogger(4)
+log = catlogger.CatLogger(3)
+flag_next = False
 
 def get_local_ip(): # AISHIT from https://sky.pro/wiki/media/poluchenie-lokalnogo-ip-adresa-na-python/
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -70,14 +73,19 @@ class GUI: # aishit from https://github.com/zauberzeug/nicegui/blob/main/example
         if not started.wait(timeout=3.0):  # wait for the server to start
             raise RuntimeError('NiceGUI did not start within 3 seconds.')
 
+    @staticmethod
+    def go_next() -> None:
+        global flag_next
+        flag_next = True
+
     def root(self) -> None:
         """Create the UI for each new visitor."""
         with ui.header():
             ui.label(app_name).classes('text-h6')
         message_label = ui.label('Waiting for CLI input...')
         with ui.row():
-            ui.button('play')
-            ui.button('next')
+            ui.button('play').disable()
+            ui.button('next', on_click=self.go_next)
         self.message.subscribe(message_label.set_text)
 
 def scan_music(path: str): # scan current folder recursively
@@ -89,17 +97,15 @@ def scan_music(path: str): # scan current folder recursively
         elif pth.isdir(pth.join(path, i)):
             scan_music(pth.join(path, i))
 
-def go_next(): # TODO play next track
-    pass
-
 # BEGIN
-log.log(f'{app_name} started on {listen_url}')
+log.log(f'{app_name} started cast on {listen_url}')
+log.log(f'web interface on {listen_ip}:8080')
 scan_music(app_path)
 log.log(f'added music files: {len(playlist)}', 3)
 #queue_index = QueueIndex(random.randint(0, len(playlist)-1))
 
 def musicast():
-    global track_path
+    global track_path, flag_next
     while True:
         track_path = random.choice(playlist) #get current from playlist
         # app.add_static_files('/static', pwd_path)
@@ -108,15 +114,24 @@ def musicast():
         cmd = ['ffmpeg', '-re', '-vn', '-stream_loop', '-0', '-i', str(track_path), '-c:a', 'libmp3lame', '-b:a', '128k', '-f', 'mp3', '-listen', '1', listen_url]
         #cmd = ' '.join(cmd)
         log.log(f'cmd: {cmd}', 4)
-        time.sleep(2)
+        time.sleep(1)
         try:
-            thread = subprocess.run(args=cmd, capture_output=True)
+            sub= subprocess.Popen(args=cmd)
         # except FileNotFoundError:
         #     log.log(f'file not found {track_path}', 1)
         #     time.sleep(3)
         except Exception as e:
             log.log(f'some error {e}', 1)
             time.sleep(4)
+        while sub.poll() is None and not flag_next:
+            time.sleep(1)
+        try:
+            sub.terminate()
+        except Exception as e:
+            log.log(f'some error on terminate subprocess {e}', 1)
+        finally:
+            flag_next = False
+
 
 gui = GUI()
 gui.start()
