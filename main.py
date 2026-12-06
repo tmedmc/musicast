@@ -14,6 +14,7 @@ release v1.1
 +add web interface
 +add skip to next
 release v12 at 06.12.2026
++edit web interface
 
 -daemon
 -database
@@ -39,7 +40,7 @@ track_path = ''
 log = catlogger.CatLogger(3)
 flag_next = False
 
-def get_local_ip(): # AISHIT from https://sky.pro/wiki/media/poluchenie-lokalnogo-ip-adresa-na-python/
+def get_local_ip(): # aishit from https://sky.pro/wiki/media/poluchenie-lokalnogo-ip-adresa-na-python/
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
         s.connect(('10.255.255.255', 1))
@@ -54,6 +55,7 @@ def get_local_ip(): # AISHIT from https://sky.pro/wiki/media/poluchenie-lokalnog
 listen_ip = get_local_ip()
 listen_port = '8901'
 listen_url = f'http://{listen_ip}:{listen_port}'
+# aishit end
 
 
 class GUI: # aishit from https://github.com/zauberzeug/nicegui/blob/main/examples/threaded_nicegui/main.py
@@ -63,6 +65,7 @@ class GUI: # aishit from https://github.com/zauberzeug/nicegui/blob/main/example
     """
     def __init__(self) -> None:
         self.message = Event[str]()  # broadcast data to all clients currently visiting self.root
+        self.track = Event[str]()
 
     def start(self) -> None:
         """Start the NiceGUI server in a separate thread."""
@@ -82,11 +85,20 @@ class GUI: # aishit from https://github.com/zauberzeug/nicegui/blob/main/example
         """Create the UI for each new visitor."""
         with ui.header():
             ui.label(app_name).classes('text-h6')
-        message_label = ui.label('Waiting for CLI input...')
-        with ui.row():
+        with ui.card().classes('w-140'):
+            web_track = ui.input(label='now play:', placeholder='waiting data..').classes('w-full').props('outlined')
+            web_path = ui.label('waiting data..').classes('text-gray-500')
+
+        with ui.row().classes('w-140'):
             ui.button('play').disable()
             ui.button('next', on_click=self.go_next)
-        self.message.subscribe(message_label.set_text)
+            ui.space()
+            ui.button(text='0', icon='favorite', color='pink').disable()
+            ui.button(text='ban', icon='close', color='red').disable()
+        self.message.subscribe(web_path.set_text)
+        self.track.subscribe(web_track.set_value)
+# aishit end
+
 
 def scan_music(path: str): # scan current folder recursively
     global playlist
@@ -140,4 +152,5 @@ thr1 = threading.Thread(target=musicast).start()
 
 while True:
     gui.message.emit(track_path)
+    gui.track.emit(os.path.split(track_path)[1])
     time.sleep(2)
