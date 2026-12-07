@@ -5,11 +5,11 @@ started 23.11.2026
 """
 
 import os
-import os.path as pth # TODO remove pth
+import os.path
 import time
 import subprocess
 import random
-import catlogger
+import logging as log
 import socket
 import threading
 from nicegui import Event, app, ui
@@ -19,8 +19,10 @@ app_version = 'v1.2'
 app_path = os.getcwd()
 playlist = []
 track_path = ''
-log = catlogger.CatLogger(3)
 flag_next = False
+
+# Critical Error Warning Info Debug
+log.basicConfig(level=log.DEBUG, filename='log.log',filemode='w', format='%(asctime)s [%(levelname)s] %(message)s')
 
 def get_local_ip(): # aishit from https://sky.pro/wiki/media/poluchenie-lokalnogo-ip-adresa-na-python/
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -29,18 +31,18 @@ def get_local_ip(): # aishit from https://sky.pro/wiki/media/poluchenie-lokalnog
         ip = s.getsockname()[0]
     except Exception as e:
         ip = '127.0.0.1'
-        log.log(f'error getting local ip: {e}', 1)
+        log.error(f'error getting local ip: {e}')
     finally:
         s.close()
     return ip
 
 listen_ip = get_local_ip()
-listen_port = '8901'
-listen_url = f'http://{listen_ip}:{listen_port}'
-# aishit end
+cast_port = '8901'
+web_port = '8080'
+listen_url = f'http://{listen_ip}:{cast_port}'
 
 
-class GUI: # aishit from https://github.com/zauberzeug/nicegui/blob/main/examples/threaded_nicegui/main.py
+class GUI: # template from https://github.com/zauberzeug/nicegui/blob/main/examples/threaded_nicegui/main.py
     """
     Encapsulates NiceGUI in a separate thread with Event-based communication.
     This pattern is useful for any scenario where the main thread needs to remain available for other work.
@@ -74,7 +76,7 @@ class GUI: # aishit from https://github.com/zauberzeug/nicegui/blob/main/example
             with ui.card().classes('w-140 bg-secondary'):
                 web_track = ui.input(label='now play:', placeholder='waiting data..').classes('w-full').props('outlined')
                 web_path = ui.label('waiting data..').classes('text-gray-500')
-                with ui.row().classes('w-full'): # TODO move inside card
+                with ui.row().classes('w-full'):
                     ui.button('play').disable()
                     ui.button('next', on_click=self.go_next)
                     ui.space()
@@ -82,52 +84,50 @@ class GUI: # aishit from https://github.com/zauberzeug/nicegui/blob/main/example
                     ui.button(text='ban', icon='close', color='red').disable()
         self.message.subscribe(web_path.set_text)
         self.track.subscribe(web_track.set_value)
-# aishit end
 
 
 def scan_music(path: str): # scan current folder recursively
     global playlist
     for i in os.listdir(path):
-        if pth.isfile(pth.join(path, i)):
+        if os.path.isfile(os.path.join(path, i)):
             if i.endswith('.mp3'):
-                playlist.append(pth.join(path, i))
-        elif pth.isdir(pth.join(path, i)):
-            scan_music(pth.join(path, i))
-
-# BEGIN
-log.log(f'{app_name} started cast on {listen_url}')
-log.log(f'web interface on {listen_ip}:8080')
-scan_music(app_path)
-log.log(f'added music files: {len(playlist)}', 3)
-#queue_index = QueueIndex(random.randint(0, len(playlist)-1))
+                playlist.append(os.path.join(path, i))
+        elif os.path.isdir(os.path.join(path, i)):
+            scan_music(os.path.join(path, i))
 
 def musicast():
     global track_path, flag_next
     while True:
         track_path = random.choice(playlist) #get current from playlist
-        log.log(f'play {track_path}', 3)
+        log.info(f'play {track_path}')
         cmd = ['ffmpeg', '-re', '-vn', '-stream_loop', '-0', '-i', track_path, '-c:a', 'libmp3lame', '-b:a', '128k', '-f', 'mp3', '-listen', '1', listen_url]
-        log.log(f'cmd: {cmd}', 4)
-        time.sleep(1) # TODO remove for quick next?
+        log.debug(f'cmd: {''.join(cmd)}')
         try:
-            sub= subprocess.Popen(args=cmd)
+            sub = subprocess.Popen(args=cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         except Exception as e:
-            log.log(f'some error on create subprocess {e}', 1)
+            log.warning(f'some error on create subprocess {e}')
         while sub.poll() is None and not flag_next:
             time.sleep(1) # main delay
         try:
-            sub.terminate() # TODO change on .kill ?
+            sub.kill() # TESTME changed on .kill ? sub.terminate()
         except Exception as e:
-            log.log(f'some error on terminate subprocess {e}', 1)
+            log.warning(f'some error on terminate subprocess {e}')
         finally:
             flag_next = False
+
+# BEGIN
+log.info(f'{app_name} started cast on {listen_url}, web interface on http://{listen_ip}:{web_port}')
+print(f'{app_name} started cast on {listen_url}, web interface on http://{listen_ip}:{web_port}')
+scan_music(app_path)
+log.info(f'added music files: {len(playlist)}')
 
 gui = GUI()
 gui.start()
 
-thr1 = threading.Thread(target=musicast).start()
+thr1 = threading.Thread(target=musicast)
+thr1.start()
 
-while True:
+while True: # main loop
     gui.message.emit(track_path)
     gui.track.emit(os.path.split(track_path)[1])
-    time.sleep(2)
+    time.sleep(1)

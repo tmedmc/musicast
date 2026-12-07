@@ -16,16 +16,21 @@ release v12 at 06.12.2026
 +edit web interface
 +icon
 +rename to catCast
++make README.md
++use native python logger
 
--make README.md
+
+-shutdown button
+-database(id, path, hash, played, skipped, likes, ban, tags)
 -config.ini + web settings tab (music paths, listen ports, attach database, logs, language)
 -card table(played, skipped, likes, ban, tags)
--database(id, path, hash, played, skipped, likes, ban, tags)
 -editor card
+-use https
 -EXIFs
 -endless scan
+-add more formats
 -detect duplicates
--add auto install ffmpeg or Docker
--use native logger
+-add auto install ffmpeg
+-add uptime
 -Docker
 -auth+users
