@@ -24,8 +24,10 @@ release v12 at 06.12.2026
 +use native python logger
 +shutdown button
 release v13 on 07.12.2026
++rename to Musicats
++return on catLogger
 
--fix logger
+
 -database(id, path, hash, played, skipped, likes, ban, tags)
 -config.ini + web settings tab (music paths, listen ports, attach database, logs, language)
 -card table(played, skipped, likes, ban, tags)

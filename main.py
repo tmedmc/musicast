@@ -6,15 +6,14 @@ started 23.11.2026
 
 import os
 import os.path
-import time
+import time, datetime
 import subprocess
 import random
-import logging
 import socket
 import threading
 from nicegui import Event, app, ui
 
-app_name = 'catCast'
+app_name = 'Musicats'
 app_version = 'v1.3'
 app_path = os.getcwd()
 playlist = []
@@ -22,15 +21,60 @@ track_path = ''
 flag_next = False
 flag_exit = False
 
-# Critical Error Warning Info Debug
-log = logging.getLogger('default')
-log.setLevel(logging.DEBUG)
-# настройка обработчика и форматировщика для logger2
-handler2 = logging.FileHandler('log.log', mode='w')
-formatter2 = logging.Formatter('%(asctime)s [%(levelname)s] %(message)s')
-handler2.setFormatter(formatter2)
-log.addHandler(handler2)
-#log.basicConfig(level=log.INFO, filename='log.log',filemode='w', format='%(asctime)s [%(levelname)s] %(message)s')
+class CatLogger: # CatLogger v11 from 04.12.2026
+    def __init__(self, level: int = 3, mode: list = [True, True, False]):
+        self.path = 'log.log'
+        self.mode = mode # [print, file, nicegui notify]
+        self.level = level # levels of logging: -1-disable, 0-none/firstline, 1-err, 2-warn, 3-info, 4-debug
+        # shrink log
+        try:
+            if os.path.getsize(self.path) > 1024 ** 2:
+                os.rename(self.path, 'log_old.log')
+        except FileNotFoundError:
+            pass
+        # first line
+        if self.level > -1:
+            self.log('', 0)
+
+    def log(self, message: str, level: int = 3):
+        if level <= self.level:
+            text = datetime.datetime.now().strftime('[%d.%m.%Y %H:%M:%S] ') # timestamp
+            match level:
+                case 0: # first line
+                    text += 'log by CatLogger started'
+                case 1:
+                    text += '[ERR] '
+                case 2:
+                    text += '[WARN] '
+                case 3:
+                    text += '[INFO] '
+                case 4:
+                    text += '[DEBUG] '
+            text += message
+            if self.mode[0]:
+                print(text)
+            if self.mode[1]:
+                with open(self.path, 'a') as f:
+                    f.write(text + '\n')
+            # todo nicegui notify
+
+    def debug(self, message: str):
+        self.log(message, 4)
+
+    def info(self, message: str):
+        self.log(message, 3)
+
+    def warning(self, message: str):
+        self.log(message, 2)
+
+    def error(self, message: str):
+        self.log(message, 1)
+
+    def reset(self): # reset log file
+        os.remove(self.path)
+        self.log('', 0)
+#
+log = CatLogger(4)
 
 def get_local_ip(): # aishit from https://sky.pro/wiki/media/poluchenie-lokalnogo-ip-adresa-na-python/
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -84,7 +128,7 @@ class GUI: # template from https://github.com/zauberzeug/nicegui/blob/main/examp
                 ui.space()
                 ui.button(icon='close', on_click=self.go_exit)
         with ui.row().classes('w-full'):
-            with ui.card().classes('w-140 bg-secondary'):
+            with ui.card().classes('w-130 bg-secondary'):
                 web_track = ui.input(label='now play:', placeholder='waiting data..').classes('w-full').props('outlined')
                 web_path = ui.label('waiting data..').classes('text-gray-500')
                 with ui.row().classes('w-full'):
@@ -112,7 +156,7 @@ def musicast():
         track_path = random.choice(playlist) #get current from playlist
         log.info(f'play {track_path}')
         cmd = ['ffmpeg', '-re', '-vn', '-stream_loop', '-0', '-i', track_path, '-c:a', 'libmp3lame', '-b:a', '128k', '-f', 'mp3', '-listen', '1', listen_url]
-        log.debug(f'cmd: {''.join(cmd)}')
+        log.debug(f'cmd: {' '.join(cmd)}')
         try:
             sub = subprocess.Popen(args=cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         except Exception as e:
@@ -129,7 +173,6 @@ def musicast():
 
 # BEGIN
 log.info(f'{app_name} started cast on {listen_url}, web interface on http://{ip_local}:{port_web}')
-print(f'{app_name} started cast on {listen_url}, web interface on http://{ip_local}:{port_web}')
 scan_music(app_path)
 log.info(f'added music files: {len(playlist)}')
 
