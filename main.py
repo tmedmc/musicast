@@ -4,14 +4,15 @@ Musicast is a music cast system for local network
 started 23.11.2026
 """
 
-import os
-import os.path
+import os, os.path
 import time, datetime
-import subprocess
+import subprocess, threading
 import random
 import socket
-import threading
 from nicegui import Event, app, ui
+import sqlite3
+
+from streamlit import cursor
 
 app_name = 'Musicats'
 app_version = 'v1.3'
@@ -22,10 +23,10 @@ flag_next = False
 flag_exit = False
 
 class CatLogger: # CatLogger v11 from 04.12.2026
-    def __init__(self, level: int = 3, mode: list = [True, True]):
-        self.path = 'log.log'
-        self.mode = mode # [print, file]
-        self.level = level # levels of logging: -1-disable, 0-none/reset/firstline, 1-err, 2-warn, 3-info, 4-debug
+    def __init__(self, path: str = 'log.log', level: int = 3, to_print: bool = True, to_file: bool = True):
+        self.path = path
+        self.mode = (to_print, to_file) # (print, file)
+        self.lol = level # Levels Of Logging: -1-disable, 0-none/reset/firstline, 1-err, 2-warn, 3-info, 4-debug
         # shrink log
         try:
             if os.path.getsize(self.path) > 1024 ** 2:
@@ -33,11 +34,11 @@ class CatLogger: # CatLogger v11 from 04.12.2026
         except FileNotFoundError:
             pass
         # first line
-        if self.level > -1:
+        if self.lol > -1:
             self._log('', 0)
 
     def _log(self, message: str, level: int = 3): # level 0-reset, 1-err, 2-warn, 3-info, 4-debug
-        if level <= self.level:
+        if level <= self.lol:
             text = datetime.datetime.now().strftime('%d.%m.%Y %H:%M:%S ') # timestamp
             match level:
                 case 0: # first line
@@ -73,7 +74,74 @@ class CatLogger: # CatLogger v11 from 04.12.2026
         os.rename(self.path, 'old' + self.path)
         self._log('', 0)
 #
-log = CatLogger(4)
+log = CatLogger(level=4)
+
+
+class DataBase:
+    def __init__(self, file: str = 'database.db', path: str = ''):
+        if path == '':
+            self.path = os.path.join(app_path, file)
+        else:
+            self.path = path
+        self._con = sqlite3.connect(self.path)
+        self._db = self._con.cursor()
+
+    def create(self, table: str, fields: tuple) -> None: # TESTME
+        q = f'CREATE TABLE IF NOT EXISTS {table} {fields}'
+        log.debug(f'query: {q}')
+        self._db.execute(q)
+
+    def count(self, table: str) -> int: # TESTME
+        q = f'SELECT id FROM {table}'
+        log.debug(f'query: {q}')
+        raw = self._db.execute(q)
+        raw = raw.fetchall()
+        val = int(len(raw))
+        log.debug(f'count val: {val}')
+        return val
+
+    def write(self, table: str, uid: int, key: str, value: str) -> None: # TESTME
+        # aishit TESTME
+        exists = (
+                self._db.execute(
+                    "SELECT 1 FROM ? WHERE id = ? LIMIT 1",
+                    (table, uid,),
+                ).fetchone()
+                is not None
+        )
+        #
+        if exists:
+            q = f'UPDATE {table} SET {key} = {value} WHERE id = {uid}'
+            log.debug(f'query: {q}')
+            self._db.execute(q)
+        else:
+            # from aishit "INSERT INTO users (name, age) VALUES (?, ?)"
+            q = f'INSERT INTO {table} ({key}) VALUES ({uid})'
+            log.debug(f'query: {q}')
+            self._db.execute(q)
+
+    def read(self, table: str, uid: int, key: str) -> str: # TESTME
+        q = f'SELECT {key} FROM {table} WHERE id = {uid}'
+        log.debug(f'query: {q}')
+        raw = self._db.execute(q)
+        raw = raw.fetchone()
+        if raw is not None:
+            val = raw[0]
+            log.debug(f'read result: {key}={val}')
+            return val
+        else:
+            log.warning(f'query result empty')
+            return ''
+
+    def shrink(self, table: str): # TESTME remove entries where del=1
+        q = f'DELETE FROM {table} WHERE del = "1"'
+        log.debug(f'query: {q}')
+        raw = self._db.execute(q)
+        raw = raw.fetchall()
+        count = len(raw)
+        return count
+    #
+sql = DataBase()
 
 def get_local_ip(): # aishit from https://sky.pro/wiki/media/poluchenie-lokalnogo-ip-adresa-na-python/
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -86,11 +154,6 @@ def get_local_ip(): # aishit from https://sky.pro/wiki/media/poluchenie-lokalnog
     finally:
         s.close()
     return ip
-
-ip_local = get_local_ip()
-port_cast = '8901'
-port_web = '8080'
-listen_url = f'http://{ip_local}:{port_cast}'
 
 
 class GUI: # template from https://github.com/zauberzeug/nicegui/blob/main/examples/threaded_nicegui/main.py
@@ -170,8 +233,13 @@ def musicast():
             log.info(f'next button pressed')
             flag_next = False
 
+ip_local = get_local_ip()
+port_cast = '8901'
+port_web = '8080'
+listen_url = f'httр://{ip_local}:{port_cast}'
+
 # BEGIN
-log.info(f'{app_name} started cast on {listen_url}, web interface on http://{ip_local}:{port_web}')
+log.info(f'{app_name} started cast on {listen_url}, web interface on httр://{ip_local}:{port_web}')
 scan_music(app_path)
 log.info(f'added music files: {len(playlist)}')
 
