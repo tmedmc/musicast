@@ -2,29 +2,10 @@
 """
 Musicast is a music cast system for local network
 started 23.11.2026
-
-+play music thru ffmpeg
-+set track queue
-release v1.0
-+add queue
-+add catlogger
-release v1.1
-+own files scan
-+getting correct local ip
-+add web interface
-+add skip to next
-release v12 at 06.12.2026
-+edit web interface
-
--daemon
--database
--endless scan
--add auto install ffmpeg
--use native logger
 """
 
 import os
-import os.path as pth
+import os.path as pth # TODO remove pth
 import time
 import subprocess
 import random
@@ -33,7 +14,8 @@ import socket
 import threading
 from nicegui import Event, app, ui
 
-app_name = 'Musicast v12'
+app_name = 'catCast'
+app_version = 'v1.2'
 app_path = os.getcwd()
 playlist = []
 track_path = ''
@@ -83,18 +65,21 @@ class GUI: # aishit from https://github.com/zauberzeug/nicegui/blob/main/example
 
     def root(self) -> None:
         """Create the UI for each new visitor."""
+        ui.colors(primary='#585', secondary='#dfd')
         with ui.header():
-            ui.label(app_name).classes('text-h6')
-        with ui.card().classes('w-140'):
-            web_track = ui.input(label='now play:', placeholder='waiting data..').classes('w-full').props('outlined')
-            web_path = ui.label('waiting data..').classes('text-gray-500')
-
-        with ui.row().classes('w-140'):
-            ui.button('play').disable()
-            ui.button('next', on_click=self.go_next)
-            ui.space()
-            ui.button(text='0', icon='favorite', color='pink').disable()
-            ui.button(text='ban', icon='close', color='red').disable()
+            with ui.row(align_items='center'):
+                ui.image('logo_s.png').props('fit=scale-down').classes('w-12 h-12')
+                ui.label(app_name).classes('text-h4')
+        with ui.row().classes('w-full'):
+            with ui.card().classes('w-140 bg-secondary'):
+                web_track = ui.input(label='now play:', placeholder='waiting data..').classes('w-full').props('outlined')
+                web_path = ui.label('waiting data..').classes('text-gray-500')
+                with ui.row().classes('w-full'): # TODO move inside card
+                    ui.button('play').disable()
+                    ui.button('next', on_click=self.go_next)
+                    ui.space()
+                    ui.button(text='0', icon='favorite', color='pink').disable()
+                    ui.button(text='ban', icon='close', color='red').disable()
         self.message.subscribe(web_path.set_text)
         self.track.subscribe(web_track.set_value)
 # aishit end
@@ -120,30 +105,22 @@ def musicast():
     global track_path, flag_next
     while True:
         track_path = random.choice(playlist) #get current from playlist
-        # app.add_static_files('/static', pwd_path)
-        # track_path = os.path.join('/static', str(os.path.split(track_path)[1]))
         log.log(f'play {track_path}', 3)
-        cmd = ['ffmpeg', '-re', '-vn', '-stream_loop', '-0', '-i', str(track_path), '-c:a', 'libmp3lame', '-b:a', '128k', '-f', 'mp3', '-listen', '1', listen_url]
-        #cmd = ' '.join(cmd)
+        cmd = ['ffmpeg', '-re', '-vn', '-stream_loop', '-0', '-i', track_path, '-c:a', 'libmp3lame', '-b:a', '128k', '-f', 'mp3', '-listen', '1', listen_url]
         log.log(f'cmd: {cmd}', 4)
-        time.sleep(1)
+        time.sleep(1) # TODO remove for quick next?
         try:
             sub= subprocess.Popen(args=cmd)
-        # except FileNotFoundError:
-        #     log.log(f'file not found {track_path}', 1)
-        #     time.sleep(3)
         except Exception as e:
-            log.log(f'some error {e}', 1)
-            time.sleep(4)
+            log.log(f'some error on create subprocess {e}', 1)
         while sub.poll() is None and not flag_next:
-            time.sleep(1)
+            time.sleep(1) # main delay
         try:
-            sub.terminate()
+            sub.terminate() # TODO change on .kill ?
         except Exception as e:
             log.log(f'some error on terminate subprocess {e}', 1)
         finally:
             flag_next = False
-
 
 gui = GUI()
 gui.start()
