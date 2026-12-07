@@ -22,23 +22,23 @@ flag_next = False
 flag_exit = False
 
 class CatLogger: # CatLogger v11 from 04.12.2026
-    def __init__(self, level: int = 3, mode: list = [True, True, False]):
+    def __init__(self, level: int = 3, mode: list = [True, True]):
         self.path = 'log.log'
-        self.mode = mode # [print, file, nicegui notify]
-        self.level = level # levels of logging: -1-disable, 0-none/firstline, 1-err, 2-warn, 3-info, 4-debug
+        self.mode = mode # [print, file]
+        self.level = level # levels of logging: -1-disable, 0-none/reset/firstline, 1-err, 2-warn, 3-info, 4-debug
         # shrink log
         try:
             if os.path.getsize(self.path) > 1024 ** 2:
-                os.rename(self.path, 'log_old.log')
+                self._reset()
         except FileNotFoundError:
             pass
         # first line
         if self.level > -1:
-            self.log('', 0)
+            self._log('', 0)
 
-    def log(self, message: str, level: int = 3):
+    def _log(self, message: str, level: int = 3): # level 0-reset, 1-err, 2-warn, 3-info, 4-debug
         if level <= self.level:
-            text = datetime.datetime.now().strftime('[%d.%m.%Y %H:%M:%S] ') # timestamp
+            text = datetime.datetime.now().strftime('%d.%m.%Y %H:%M:%S ') # timestamp
             match level:
                 case 0: # first line
                     text += 'log by CatLogger started'
@@ -56,23 +56,22 @@ class CatLogger: # CatLogger v11 from 04.12.2026
             if self.mode[1]:
                 with open(self.path, 'a') as f:
                     f.write(text + '\n')
-            # todo nicegui notify
 
     def debug(self, message: str):
-        self.log(message, 4)
+        self._log(message, 4)
 
     def info(self, message: str):
-        self.log(message, 3)
+        self._log(message, 3)
 
     def warning(self, message: str):
-        self.log(message, 2)
+        self._log(message, 2)
 
     def error(self, message: str):
-        self.log(message, 1)
+        self._log(message, 1)
 
-    def reset(self): # reset log file
-        os.remove(self.path)
-        self.log('', 0)
+    def _reset(self): # reset log file
+        os.rename(self.path, 'old' + self.path)
+        self._log('', 0)
 #
 log = CatLogger(4)
 
