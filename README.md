@@ -30,7 +30,7 @@ started 23.11.2026
 + database card
 [release v1.4] on 09.12.2026
 
-- database save to file
++ database save to file
 
 - config.ini ()
 - web settings tab (music paths, attach database, logs, language)

@@ -66,7 +66,7 @@ class CatLogger: # CatLogger v11 from 04.12.2026
         os.rename(self.path, 'old' + self.path)
         self._log('', 0)
 #
-log = CatLogger(level=3)
+log = CatLogger(level=4)
 
 
 class DataBase:
@@ -109,7 +109,40 @@ class DataBase:
                 l1.append(i[key])
         return l1
 
-    # TODO save-load DB
+    def save(self):
+        if self.count() > 0:
+            with open(self.path, 'w') as f:
+                log.info(f'DB save to file..')
+                for i in self._data:
+                    raw = ''
+                    for k in i.keys():
+                        raw += f'{k}={i[k]};' # TODO refactoring for faster process
+                    raw = raw[:-1] + '\n'
+                    f.writelines(raw)
+                log.debug(f'DB saved complete')
+        else:
+            log.debug(f'DB no data for save to file')
+
+    def load(self):
+        if os.path.isfile(self.path):
+            with open(self.path, 'r') as f:
+                log.info(f'DB load from file..')
+                cnt = 0
+                self._data = []
+                raw = f.readline()
+                raw = raw.strip()
+                while raw != '':
+                    raw = raw.split(';')
+                    self._data.append(dict())
+                    for kw in raw:
+                        if len(kw) > 1:
+                            self._data[cnt][kw.split('=')[0]] = kw.split('=')[1]
+                    cnt += 1
+                    raw = f.readline()
+                    raw = raw.strip()
+                log.debug(f'DB load complete, loaded {self.count()} items')
+        else:
+            log.info(f'DB file not exists')
 #
 db = DataBase()
 
@@ -128,7 +161,7 @@ class GUI: # template from https://github.com/zauberzeug/nicegui/blob/main/examp
         started = threading.Event()
         app.on_startup(started.set)
         thread = threading.Thread(target=lambda: ui.run(self.root, host=ip_local, port=int(port_web),
-                                                        title=app_name, reload=False, show_welcome_message=False), daemon=True)
+                                                        title=app_name, reload=False, show=False, show_welcome_message=False), daemon=True)
         thread.start()
         if not started.wait(timeout=3.0):  # wait for the server to start
             raise RuntimeError('NiceGUI did not start within 3 seconds.')
@@ -149,7 +182,7 @@ class GUI: # template from https://github.com/zauberzeug/nicegui/blob/main/examp
         ui.colors(primary='#585', secondary='#dfd')
         with ui.header():
             with ui.row(align_items='center').classes('w-full'):
-                ui.image('logo_s.png').props('fit=scale-down').classes('w-10 h-10')
+                ui.image('logo_s.png').props('fit=scale-down').classes('w-9 h-9')
                 ui.label(app_name).classes('text-h4')
                 ui.space()
                 ui.button(icon='close', on_click=self.go_exit)
@@ -196,7 +229,9 @@ def next_track() -> dict: # TODO no-allow-same-track
 def scan_process(): # scan dir process
     log.debug(f'SCAN thread start')
     global scan_list
-    first = True
+    first = (db.count() == 0)
+    if not first:
+        flag['next_track'] = True
 
     def scan_delay():
         nonlocal first
@@ -208,27 +243,27 @@ def scan_process(): # scan dir process
     def scan_dir(path: str):  # scan directories recursively
         global scan_list
         scan_delay()
-        for i in os.listdir(path):
-            if os.path.isfile(os.path.join(path, i)):
-                if i.endswith('.mp3'):
-                    scan_list.append(os.path.join(path, i))
-            elif os.path.isdir(os.path.join(path, i)):
-                scan_dir(os.path.join(path, i))
+        for name in os.listdir(path):
+            if os.path.isfile(os.path.join(path, name)):
+                if name.endswith('.mp3'):
+                    scan_list.append(os.path.join(path, name))
+            elif os.path.isdir(os.path.join(path, name)):
+                scan_dir(os.path.join(path, name))
 
     while flag['scan'] and not flag['exit']:
-        #scan to playlist
+        #scan to scan_list
         scan_list = []
         scan_dir(app_path)
         #push to DB
-        for item in scan_list:
-            if not db.exists('path', item): # TODO check hash
+        for pth in scan_list:
+            if not db.exists('path', pth): # TODO check hash
                 scan_delay()
-                db.write(-1, ('path',), (item,))
+                db.write(-1, ('path',), (pth,))
         log.debug(f'SCAN process end, db count = {db.count()}')
         if first:
             flag['next_track'] = True
             first = False
-
+    # TODO add db.save if scan make records to db
     time.sleep(1)
 
 
@@ -247,7 +282,7 @@ def cast_process():
             sub = subprocess.Popen(args=cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             while sub.poll() is None and not flag['next'] and not flag['exit']:
                 time.sleep(1)  # main delay while track cast
-            log.debug(f'CAST end track')
+            log.debug(f'CAST play end')
             flag['next'] = False
             flag['next_track'] = True
             try:
@@ -274,6 +309,7 @@ url_web = f'http://{ip_local}:{port_web}'
 log.info(f'{app_name} started cast on {url_cast}, web interface on {url_web}')
 # scan_music(app_path)
 # log.info(f'added music files: {len(playlist)}')
+db.load()
 
 thr_scan = threading.Thread(target=scan_process)
 thr_scan.start()
@@ -295,6 +331,7 @@ while True: # main loop
     time.sleep(1)
     if flag['exit']:
         log.debug('exit program, waiting threads')
+        db.save()
         while thr_scan.is_alive() or thr_cast.is_alive():
             time.sleep(1)
         os._exit(0)
