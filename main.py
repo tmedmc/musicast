@@ -99,8 +99,16 @@ class DataBase:
         vls = list()
         if uid in range(0, cnt):
             for key in keys:
-                vls.append(self._data[uid][key])
+                vls.append(self._data[uid].get(key, ''))
         return vls
+
+    def inc(self, uid: int, key: str, val: int = 1):
+        d = self._data[uid].get(key, '')
+        if d != '':
+            d = int(d)
+        else:
+            d = 0
+        self._data[uid][key] = d + val
 
     def get_key(self, key: str) -> list:
         l1 = []
@@ -156,6 +164,8 @@ class GUI: # template from https://github.com/zauberzeug/nicegui/blob/main/examp
         self.message = Event[str]()  # broadcast data to all clients currently visiting self.root
         self.track = Event[str]()
         self.tab_data = Event[str]()
+        self.likes = Event[str]()
+        self.dislikes = Event[str]()
 
     def start(self) -> None: # Start the NiceGUI server in a separate thread
         started = threading.Event()
@@ -170,6 +180,7 @@ class GUI: # template from https://github.com/zauberzeug/nicegui/blob/main/examp
     def go_next() -> None:
         global flag
         flag['next'] = True
+        flag['add_skip'] = True
         log.debug('GUI go_next')
 
     @staticmethod
@@ -177,6 +188,18 @@ class GUI: # template from https://github.com/zauberzeug/nicegui/blob/main/examp
         global flag
         flag['exit'] = True
         log.debug('GUI go_exit')
+
+    @staticmethod
+    def go_like():
+        global flag
+        flag['like'] = True
+        log.debug('GUI go_like')
+
+    @staticmethod
+    def go_dis():
+        global flag
+        flag['dis'] = True
+        log.debug('GUI go_dis')
 
     def root(self) -> None: # Create the UI for each new visitor
         ui.colors(primary='#585', secondary='#dfd')
@@ -191,16 +214,18 @@ class GUI: # template from https://github.com/zauberzeug/nicegui/blob/main/examp
                 web_track = ui.input(label='now play:', placeholder='waiting data..').classes('w-full').props('outlined')
                 web_path = ui.label('waiting data..').classes('text-gray-500')
                 with ui.row().classes('w-full'):
-                    ui.button('play').disable()
-                    ui.button('next', on_click=self.go_next)
+                    with ui.button_group().props('rounded'):
+                        but_like = ui.button(text='0', icon='favorite', color='red', on_click=self.go_like)
+                        but_dis = ui.button(text='0', icon='heart_broken', color='grey', on_click=self.go_dis)
                     ui.space()
-                    ui.button(text='0', icon='favorite', color='pink').disable()
-                    ui.button(text='ban', icon='close', color='red').disable()
+                    ui.button('', icon='fast_forward', on_click=self.go_next)
             with ui.card().classes('w-130'):
                 card_area = ui.textarea('database').classes('w-full h-full').props('outlined')
         self.message.subscribe(web_path.set_text)
         self.track.subscribe(web_track.set_value)
         self.tab_data.subscribe(card_area.set_value)
+        self.likes.subscribe(but_like.set_text)
+        self.dislikes.subscribe(but_dis.set_text)
 
 
 def get_local_ip(): # aishit from https://sky.pro/wiki/media/poluchenie-lokalnogo-ip-adresa-na-python/
@@ -283,6 +308,8 @@ def cast_process():
             while sub.poll() is None and not flag['next'] and not flag['exit']:
                 time.sleep(1)  # main delay while track cast
             log.debug(f'CAST play end')
+            if not flag['add_skip']:
+                flag['add_play'] = True
             flag['next'] = False
             flag['next_track'] = True
             try:
@@ -298,7 +325,7 @@ app_version = 'v1.4'
 app_path = os.getcwd()
 scan_list = []
 track = {'n': '0', 'path': ''}
-flag = {'scan': True, 'next': False, 'next_track': False, 'exit': False}
+flag = {'scan': True, 'next': False, 'next_track': False, 'add_skip': False, 'add_play': False, 'like': False, 'dis': False, 'exit': False}
 ip_local = get_local_ip()
 port_cast = '8901'
 port_web = '8080'
@@ -321,12 +348,26 @@ thr_gui = GUI()
 thr_gui.start()
 
 while True: # main loop
+    if flag['like']:
+        db.inc(int(track['n']), 'like')
+        flag['like'] = False
+    if flag['dis']:
+        db.inc(int(track['n']), 'dis')
+        flag['dis'] = False
+    if flag['add_skip']:
+        db.inc(int(track['n']), 'skip')
+        flag['add_skip'] = False
+    if flag['add_play']:
+        db.inc(int(track['n']), 'play')
+        flag['add_play'] = False
     if flag['next_track']:
         track = next_track()
         flag['next_track'] = False
     thr_gui.message.emit(track['path'])
     t = f'#{track['n']}. {str(os.path.split(track['path'])[1])}'
     thr_gui.track.emit(t)
+    thr_gui.likes.emit(db.read(int(track['n']), ('like',))[0])
+    thr_gui.dislikes.emit(db.read(int(track['n']), ('dis',))[0])
     thr_gui.tab_data.emit( 'total: ' + str(db.count()) + '\n' + '\n'.join(db.get_key('path')) )
     time.sleep(1)
     if flag['exit']:
