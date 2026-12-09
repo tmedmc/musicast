@@ -3,26 +3,18 @@
 Musicast is a music cast system for local network
 started 23.11.2026
 """
-
 import os, os.path
 import time, datetime
 import subprocess, threading
 import random
 import socket
 from nicegui import Event, app, ui
-import sqlite3
 
-from streamlit import cursor
-
-app_name = 'Musicats'
-app_version = 'v1.3'
-app_path = os.getcwd()
-playlist = []
-track_path = ''
-flag_next = False
-flag_exit = False
 
 class CatLogger: # CatLogger v11 from 04.12.2026
+    """
+    CatLogger yet another logger
+    """
     def __init__(self, path: str = 'log.log', level: int = 3, to_print: bool = True, to_file: bool = True):
         self.path = path
         self.mode = (to_print, to_file) # (print, file)
@@ -74,118 +66,90 @@ class CatLogger: # CatLogger v11 from 04.12.2026
         os.rename(self.path, 'old' + self.path)
         self._log('', 0)
 #
-log = CatLogger(level=4)
+log = CatLogger(level=3)
 
 
 class DataBase:
-    def __init__(self, file: str = 'database.db', path: str = ''):
-        if path == '':
-            self.path = os.path.join(app_path, file)
-        else:
-            self.path = path
-        self._con = sqlite3.connect(self.path)
-        self._db = self._con.cursor()
+    def __init__(self, path: str = 'database.db'):
+        self.path = path
+        self._data = []
+        # TODO check base and create if not exists
 
-    def create(self, table: str, fields: tuple) -> None: # TESTME
-        q = f'CREATE TABLE IF NOT EXISTS {table} {fields}'
-        log.debug(f'query: {q}')
-        self._db.execute(q)
+    def count(self) -> int:
+        return len(self._data)
 
-    def count(self, table: str) -> int: # TESTME
-        q = f'SELECT id FROM {table}'
-        log.debug(f'query: {q}')
-        raw = self._db.execute(q)
-        raw = raw.fetchall()
-        val = int(len(raw))
-        log.debug(f'count val: {val}')
-        return val
+    def exists(self, key: str, val: str) -> bool:
+        for item in self._data:
+            if item.get(key) == val:
+                return True
+        return False
 
-    def write(self, table: str, uid: int, key: str, value: str) -> None: # TESTME
-        # aishit TESTME
-        exists = (
-                self._db.execute(
-                    "SELECT 1 FROM ? WHERE id = ? LIMIT 1",
-                    (table, uid,),
-                ).fetchone()
-                is not None
-        )
-        #
-        if exists:
-            q = f'UPDATE {table} SET {key} = {value} WHERE id = {uid}'
-            log.debug(f'query: {q}')
-            self._db.execute(q)
-        else:
-            # from aishit "INSERT INTO users (name, age) VALUES (?, ?)"
-            q = f'INSERT INTO {table} ({key}) VALUES ({uid})'
-            log.debug(f'query: {q}')
-            self._db.execute(q)
+    def write(self, uid: int, keys: tuple, vals: tuple): # TESTME uid=-1 add new
+        cnt = self.count()
+        if uid in range(0, cnt): # if exists entry
+            for i in range(0, len(keys)):
+                self._data[uid][keys[i]] = vals[i]
+        else: # if add new
+            self._data.append(dict())
+            for i in range(0, len(keys)):
+                self._data[cnt][keys[i]] = vals[i]
 
-    def read(self, table: str, uid: int, key: str) -> str: # TESTME
-        q = f'SELECT {key} FROM {table} WHERE id = {uid}'
-        log.debug(f'query: {q}')
-        raw = self._db.execute(q)
-        raw = raw.fetchone()
-        if raw is not None:
-            val = raw[0]
-            log.debug(f'read result: {key}={val}')
-            return val
-        else:
-            log.warning(f'query result empty')
-            return ''
+    def read(self, uid: int, keys: tuple) -> list: # TESTME
+        cnt = self.count()
+        vls = list()
+        if uid in range(0, cnt):
+            for key in keys:
+                vls.append(self._data[uid][key])
+        return vls
 
-    def shrink(self, table: str): # TESTME remove entries where del=1
-        q = f'DELETE FROM {table} WHERE del = "1"'
-        log.debug(f'query: {q}')
-        raw = self._db.execute(q)
-        raw = raw.fetchall()
-        count = len(raw)
-        return count
-    #
-sql = DataBase()
+    def get_key(self, key: str) -> list:
+        l1 = []
+        for i in self._data:
+            if i.get(key):
+                l1.append(i[key])
+        return l1
 
-def get_local_ip(): # aishit from https://sky.pro/wiki/media/poluchenie-lokalnogo-ip-adresa-na-python/
-    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    try:
-        s.connect(('10.255.255.255', 1))
-        ip = s.getsockname()[0]
-    except Exception as e:
-        ip = '127.0.0.1'
-        log.error(f'error getting local ip: {e}')
-    finally:
-        s.close()
-    return ip
+    # TODO save-load DB
+#
+db = DataBase()
 
 
 class GUI: # template from https://github.com/zauberzeug/nicegui/blob/main/examples/threaded_nicegui/main.py
-    # Encapsulates NiceGUI in a separate thread with Event-based communication.
-    # This pattern is useful for any scenario where the main thread needs to remain available for other work.
+    """
+    Encapsulates NiceGUI in a separate thread with Event-based communication.
+    This pattern is useful for any scenario where the main thread needs to remain available for other work.
+    """
     def __init__(self) -> None:
         self.message = Event[str]()  # broadcast data to all clients currently visiting self.root
         self.track = Event[str]()
+        self.tab_data = Event[str]()
 
     def start(self) -> None: # Start the NiceGUI server in a separate thread
         started = threading.Event()
         app.on_startup(started.set)
-        thread = threading.Thread(target=lambda: ui.run(self.root, title=app_name, reload=False), daemon=True)
+        thread = threading.Thread(target=lambda: ui.run(self.root, host=ip_local, port=int(port_web),
+                                                        title=app_name, reload=False, show_welcome_message=False), daemon=True)
         thread.start()
         if not started.wait(timeout=3.0):  # wait for the server to start
             raise RuntimeError('NiceGUI did not start within 3 seconds.')
 
     @staticmethod
     def go_next() -> None:
-        global flag_next
-        flag_next = True
+        global flag
+        flag['next'] = True
+        log.debug('GUI go_next')
 
     @staticmethod
     def go_exit() -> None:
-        global flag_exit
-        flag_exit = True
+        global flag
+        flag['exit'] = True
+        log.debug('GUI go_exit')
 
     def root(self) -> None: # Create the UI for each new visitor
         ui.colors(primary='#585', secondary='#dfd')
         with ui.header():
             with ui.row(align_items='center').classes('w-full'):
-                ui.image('logo_s.png').props('fit=scale-down').classes('w-12 h-12')
+                ui.image('logo_s.png').props('fit=scale-down').classes('w-10 h-10')
                 ui.label(app_name).classes('text-h4')
                 ui.space()
                 ui.button(icon='close', on_click=self.go_exit)
@@ -199,61 +163,138 @@ class GUI: # template from https://github.com/zauberzeug/nicegui/blob/main/examp
                     ui.space()
                     ui.button(text='0', icon='favorite', color='pink').disable()
                     ui.button(text='ban', icon='close', color='red').disable()
+            with ui.card().classes('w-130'):
+                card_area = ui.textarea('database').classes('w-full h-full').props('outlined')
         self.message.subscribe(web_path.set_text)
         self.track.subscribe(web_track.set_value)
+        self.tab_data.subscribe(card_area.set_value)
 
 
-def scan_music(path: str): # scan current folder recursively
-    global playlist
-    for i in os.listdir(path):
-        if os.path.isfile(os.path.join(path, i)):
-            if i.endswith('.mp3'):
-                playlist.append(os.path.join(path, i))
-        elif os.path.isdir(os.path.join(path, i)):
-            scan_music(os.path.join(path, i))
+def get_local_ip(): # aishit from https://sky.pro/wiki/media/poluchenie-lokalnogo-ip-adresa-na-python/
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect(('10.255.255.255', 1))
+        ip = s.getsockname()[0]
+    except Exception as e:
+        ip = '127.0.0.1'
+        log.error(f'error getting local ip: {e}')
+    finally:
+        s.close()
+    return ip
 
-def musicast():
-    global track_path, flag_next
-    while not flag_exit:
-        track_path = random.choice(playlist) #get current from playlist
-        log.info(f'play {track_path}')
-        cmd = ['ffmpeg', '-re', '-vn', '-stream_loop', '-0', '-i', track_path, '-c:a', 'libmp3lame', '-b:a', '128k', '-f', 'mp3', '-listen', '1', listen_url]
-        log.debug(f'cmd: {' '.join(cmd)}')
+def next_track() -> dict: # TODO no-allow-same-track
+    n = int(random.randint(0, db.count()-1))
+    tmp = db.read(n, ('path',))
+    if len(tmp) > 0:
+        path = str(tmp[0])
+    else:
+        path = ''
+    log.info(f'next_track #{n}: {path}')
+    return {'n': str(n), 'path': path}
+
+
+def scan_process(): # scan dir process
+    log.debug(f'SCAN thread start')
+    global scan_list
+    first = True
+
+    def scan_delay():
+        nonlocal first
+        if not first:
+            if flag['exit']:
+                return
+            time.sleep(1)
+
+    def scan_dir(path: str):  # scan directories recursively
+        global scan_list
+        scan_delay()
+        for i in os.listdir(path):
+            if os.path.isfile(os.path.join(path, i)):
+                if i.endswith('.mp3'):
+                    scan_list.append(os.path.join(path, i))
+            elif os.path.isdir(os.path.join(path, i)):
+                scan_dir(os.path.join(path, i))
+
+    while flag['scan'] and not flag['exit']:
+        #scan to playlist
+        scan_list = []
+        scan_dir(app_path)
+        #push to DB
+        for item in scan_list:
+            if not db.exists('path', item): # TODO check hash
+                scan_delay()
+                db.write(-1, ('path',), (item,))
+        log.debug(f'SCAN process end, db count = {db.count()}')
+        if first:
+            flag['next_track'] = True
+            first = False
+
+    time.sleep(1)
+
+
+def cast_process():
+    log.debug(f'CAST thread start')
+    global flag, track
+    while not flag['exit']:
+        while track['path'] == '' or flag['next_track']:
+            if flag['exit']:
+                return
+            time.sleep(1)
+        cast_path = track['path']
+        cmd = ['ffmpeg', '-re', '-vn', '-stream_loop', '-0', '-i', cast_path, '-c:a', 'libmp3lame', '-b:a', '128k', '-f', 'mp3', '-listen', '1', url_cast]
+        log.debug(f'CAST cmd: {' '.join(cmd)}')
         try:
             sub = subprocess.Popen(args=cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            while sub.poll() is None and not flag['next'] and not flag['exit']:
+                time.sleep(1)  # main delay while track cast
+            log.debug(f'CAST end track')
+            flag['next'] = False
+            flag['next_track'] = True
+            try:
+                sub.terminate()  # TESTME changed on .kill ? sub.terminate()
+            except Exception as e:
+                log.warning(f'CAST error on terminate subprocess {e}')
         except Exception as e:
-            log.warning(f'some error on create subprocess {e}')
-        while sub.poll() is None and not flag_next and not flag_exit:
-            time.sleep(1) # main delay while track cast
-        try:
-            sub.terminate() # TESTME changed on .kill ? sub.terminate()
-        except Exception as e:
-            log.warning(f'some error on terminate subprocess {e}')
-        finally:
-            log.info(f'next button pressed')
-            flag_next = False
+            log.warning(f'CAST error on create subprocess {e}')
 
+# GLOBAL
+app_name = 'Musicats'
+app_version = 'v1.4'
+app_path = os.getcwd()
+scan_list = []
+track = {'n': '0', 'path': ''}
+flag = {'scan': True, 'next': False, 'next_track': False, 'exit': False}
 ip_local = get_local_ip()
 port_cast = '8901'
 port_web = '8080'
-listen_url = f'httр://{ip_local}:{port_cast}'
+url_cast = f'http://{ip_local}:{port_cast}'
+url_web = f'http://{ip_local}:{port_web}'
 
 # BEGIN
-log.info(f'{app_name} started cast on {listen_url}, web interface on httр://{ip_local}:{port_web}')
-scan_music(app_path)
-log.info(f'added music files: {len(playlist)}')
+log.info(f'{app_name} started cast on {url_cast}, web interface on {url_web}')
+# scan_music(app_path)
+# log.info(f'added music files: {len(playlist)}')
 
-gui = GUI()
-gui.start()
+thr_scan = threading.Thread(target=scan_process)
+thr_scan.start()
 
-thr1 = threading.Thread(target=musicast)
-thr1.start()
+thr_cast = threading.Thread(target=cast_process)
+thr_cast.start()
+
+thr_gui = GUI()
+thr_gui.start()
 
 while True: # main loop
-    gui.message.emit(track_path)
-    gui.track.emit(os.path.split(track_path)[1])
+    if flag['next_track']:
+        track = next_track()
+        flag['next_track'] = False
+    thr_gui.message.emit(track['path'])
+    t = f'#{track['n']}. {str(os.path.split(track['path'])[1])}'
+    thr_gui.track.emit(t)
+    thr_gui.tab_data.emit( 'total: ' + str(db.count()) + '\n' + '\n'.join(db.get_key('path')) )
     time.sleep(1)
-    if flag_exit:
-        log.info('program exit by button')
-        time.sleep(3)
+    if flag['exit']:
+        log.debug('exit program, waiting threads')
+        while thr_scan.is_alive() or thr_cast.is_alive():
+            time.sleep(1)
         os._exit(0)

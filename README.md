@@ -19,27 +19,29 @@ started 23.11.2026
 
 + edit web interface
 + icon
-+ rename to **catCast**
 + make README.md
 + use native python logger
 + shutdown button
 [release v1.3] on 07.12.2026
 
-+ rename to **Musicats**
 + return on catLogger
++ database class
++ new scan, endless scan, detect duplicates
++ database card
+[release v1.4] on 09.12.2026
 
+- database save to file
 
-- database(id, path, hash, played, skipped, likes, ban, tags)
-
-
-- config.ini + web settings tab (music paths, listen ports, attach database, logs, language)
-- card table(played, skipped, likes, ban, tags)
-- editor card
+- config.ini ()
+- web settings tab (music paths, attach database, logs, language)
+- card-play(played/skipped, like, tags, but-next, but-like, but-edit)
+- card-edit(tags, but-save, but-close)
+- card-playlist(include-tags, exclude-tags, no-tags, rate-from-to, none-played, skipped-3more-no, but-apply, but-reset)
+- card-tags(show, add-to-playlist)
 - use https
 - EXIFs
-- endless scan
 - add more formats
-- detect duplicates
+- detect duplicates and not-exists in scan process
 - add auto install ffmpeg
 - add uptime
 - Docker
