@@ -66,7 +66,7 @@ class CatLogger: # CatLogger v11 from 04.12.2026
         os.rename(self.path, 'old' + self.path)
         self._log('', 0)
 #
-log = CatLogger(level=4)
+log = CatLogger(level=3)
 
 
 class DataBase:
@@ -170,55 +170,57 @@ class GUI: # template from https://github.com/zauberzeug/nicegui/blob/main/examp
     def start(self) -> None: # Start the NiceGUI server in a separate thread
         started = threading.Event()
         app.on_startup(started.set)
-        thread = threading.Thread(target=lambda: ui.run(self.root, host=ip_local, port=int(port_web),
-                                                        title=app_name, reload=False, show=False, show_welcome_message=False), daemon=True)
+        thread = threading.Thread(target=lambda: ui.run(self.root, host=ip_local, port=int(port_web), title=app_name,
+                                                        reload=False, show=False, show_welcome_message=False), daemon=True)
         thread.start()
         if not started.wait(timeout=3.0):  # wait for the server to start
             raise RuntimeError('NiceGUI did not start within 3 seconds.')
 
-    @staticmethod
-    def go_next() -> None:
-        global flag
-        flag['next'] = True
-        flag['add_skip'] = True
-        log.debug('GUI go_next')
-
-    @staticmethod
-    def go_exit() -> None:
-        global flag
-        flag['exit'] = True
-        log.debug('GUI go_exit')
-
-    @staticmethod
-    def go_like():
-        global flag
-        flag['like'] = True
-        log.debug('GUI go_like')
-
-    @staticmethod
-    def go_dis():
-        global flag
-        flag['dis'] = True
-        log.debug('GUI go_dis')
-
     def root(self) -> None: # Create the UI for each new visitor
+        def go_next():
+            global flag
+            flag['next'] = True
+            flag['add_skip'] = True
+            log.debug('GUI go_next')
+
+        def go_exit():
+            global flag
+            flag['exit'] = True
+            log.debug('GUI go_exit')
+
+        def go_like():
+            global flag
+            if flag['liked']:
+                ui.notify('already liked')
+            else:
+                flag['like'] = True
+                log.debug('GUI go_like')
+
+        def go_dis():
+            global flag
+            if flag['liked']:
+                ui.notify('already liked')
+            else:
+                flag['dis'] = True
+                log.debug('GUI go_dis')
+
         ui.colors(primary='#585', secondary='#dfd')
         with ui.header():
             with ui.row(align_items='center').classes('w-full'):
                 ui.image('logo_s.png').props('fit=scale-down').classes('w-9 h-9')
                 ui.label(app_name).classes('text-h4')
                 ui.space()
-                ui.button(icon='close', on_click=self.go_exit)
+                ui.button(icon='close', on_click=go_exit)
         with ui.row().classes('w-full'):
             with ui.card().classes('w-130 bg-secondary'):
                 web_track = ui.input(label='now play:', placeholder='waiting data..').classes('w-full').props('outlined')
                 web_path = ui.label('waiting data..').classes('text-gray-500')
                 with ui.row().classes('w-full'):
                     with ui.button_group().props('rounded'):
-                        but_like = ui.button(text='0', icon='favorite', color='red', on_click=self.go_like)
-                        but_dis = ui.button(text='0', icon='heart_broken', color='grey', on_click=self.go_dis)
+                        but_like = ui.button(text='0', icon='favorite', color='red', on_click=go_like)
+                        but_dis = ui.button(text='0', icon='heart_broken', color='grey', on_click=go_dis)
                     ui.space()
-                    ui.button('', icon='fast_forward', on_click=self.go_next)
+                    ui.button('', icon='fast_forward', on_click=go_next)
             with ui.card().classes('w-130'):
                 card_area = ui.textarea('database').classes('w-full h-full').props('outlined')
         self.message.subscribe(web_path.set_text)
@@ -239,6 +241,28 @@ def get_local_ip(): # aishit from https://sky.pro/wiki/media/poluchenie-lokalnog
     finally:
         s.close()
     return ip
+
+def total_data():
+    tmp = f'total tracks: {db.count()}\n'
+    tpe = db.get_key('like')
+    tl = 0
+    for i in tpe:
+        tl += int(i)
+    tpe = db.get_key('dis')
+    td = 0
+    for i in tpe:
+        td += int(i)
+    tmp += f'total likes/dislikes: {tl}/{td}\n'
+    tpe = db.get_key('play')
+    tp = 0
+    for i in tpe:
+        tp += int(i)
+    tpe = db.get_key('skip')
+    ts = 0
+    for i in tpe:
+        ts += int(i)
+    tmp += f'total played/skipped: {tp}/{ts}'
+    return tmp
 
 def next_track() -> dict: # TODO no-allow-same-track
     n = int(random.randint(0, db.count()-1))
@@ -325,7 +349,7 @@ app_version = 'v1.4'
 app_path = os.getcwd()
 scan_list = []
 track = {'n': '0', 'path': ''}
-flag = {'scan': True, 'next': False, 'next_track': False, 'add_skip': False, 'add_play': False, 'like': False, 'dis': False, 'exit': False}
+flag = {'scan': True, 'next': False, 'next_track': False, 'add_skip': False, 'add_play': False, 'liked': False, 'like': False, 'dis': False, 'exit': False}
 ip_local = get_local_ip()
 port_cast = '8901'
 port_web = '8080'
@@ -348,12 +372,15 @@ thr_gui = GUI()
 thr_gui.start()
 
 while True: # main loop
-    if flag['like']:
-        db.inc(int(track['n']), 'like')
-        flag['like'] = False
-    if flag['dis']:
-        db.inc(int(track['n']), 'dis')
-        flag['dis'] = False
+    if not flag['liked']:
+        if flag['like']:
+            db.inc(int(track['n']), 'like')
+            flag['like'] = False
+            flag['liked'] = True
+        if flag['dis']:
+            db.inc(int(track['n']), 'dis')
+            flag['dis'] = False
+            flag['liked'] = True
     if flag['add_skip']:
         db.inc(int(track['n']), 'skip')
         flag['add_skip'] = False
@@ -362,13 +389,14 @@ while True: # main loop
         flag['add_play'] = False
     if flag['next_track']:
         track = next_track()
+        flag['liked'] = False
         flag['next_track'] = False
     thr_gui.message.emit(track['path'])
     t = f'#{track['n']}. {str(os.path.split(track['path'])[1])}'
     thr_gui.track.emit(t)
     thr_gui.likes.emit(db.read(int(track['n']), ('like',))[0])
     thr_gui.dislikes.emit(db.read(int(track['n']), ('dis',))[0])
-    thr_gui.tab_data.emit( 'total: ' + str(db.count()) + '\n' + '\n'.join(db.get_key('path')) )
+    thr_gui.tab_data.emit(total_data())
     time.sleep(1)
     if flag['exit']:
         log.debug('exit program, waiting threads')

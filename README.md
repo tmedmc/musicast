@@ -32,8 +32,10 @@ started 23.11.2026
 
 + database save to file
 + add likes/dislikes, played/skipped counters
++ card-database -> DB statistics
++ fix unlimited likes
+[release v1.5] on 10.12.2026
 
-- card-database -> DB statistics
 - config.ini ()
 - web settings tab (music paths, attach database, logs, language)
 - card-play(played/skipped, like, tags, but-next, but-like, but-edit)
