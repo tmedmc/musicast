@@ -66,7 +66,7 @@ class CatLogger: # CatLogger v11 from 04.12.2026
         os.rename(self.path, 'old' + self.path)
         self._log('', 0)
 #
-log = CatLogger(level=3)
+log = CatLogger(level=4)
 
 
 class DataBase:
@@ -102,7 +102,7 @@ class DataBase:
                 vls.append(self._data[uid].get(key, ''))
         return vls
 
-    def inc(self, uid: int, key: str, val: int = 1):
+    def inc(self, uid: int, key: str, val: int = 1): # increment or decrement int value (default +1)
         d = self._data[uid].get(key, '')
         if d != '':
             d = int(d)
@@ -110,14 +110,23 @@ class DataBase:
             d = 0
         self._data[uid][key] = d + val
 
-    def get_key(self, key: str) -> list:
+    def get_key(self, key: str) -> list: # get list of values from db where key=key
         l1 = []
         for i in self._data:
             if i.get(key):
                 l1.append(i[key])
         return l1
 
-    def save(self):
+    def get_tags(self) -> list: # get all tags from db
+        tgs = list()
+        for i in self._data:
+            if i.get('tags'):
+                for j in i['tags'].split(' '):
+                    if j not in tgs:
+                        tgs.append(j)
+        return tgs
+
+    def save(self): # save db to file
         if self.count() > 0:
             with open(self.path, 'w') as f:
                 log.info(f'DB save to file..')
@@ -131,7 +140,7 @@ class DataBase:
         else:
             log.debug(f'DB no data for save to file')
 
-    def load(self):
+    def load(self): # load db from file
         if os.path.isfile(self.path):
             with open(self.path, 'r') as f:
                 log.info(f'DB load from file..')
@@ -161,11 +170,13 @@ class GUI: # template from https://github.com/zauberzeug/nicegui/blob/main/examp
     This pattern is useful for any scenario where the main thread needs to remain available for other work.
     """
     def __init__(self) -> None:
-        self.message = Event[str]()  # broadcast data to all clients currently visiting self.root
-        self.track = Event[str]()
+        # broadcast data to all clients currently visiting self.root
+        self.track_path = Event[str]()
+        self.track = ''
         self.tab_data = Event[str]()
         self.likes = Event[str]()
         self.dislikes = Event[str]()
+        self.tags = Event[str]()
 
     def start(self) -> None: # Start the NiceGUI server in a separate thread
         started = threading.Event()
@@ -204,15 +215,42 @@ class GUI: # template from https://github.com/zauberzeug/nicegui/blob/main/examp
                 flag['dis'] = True
                 log.debug('GUI go_dis')
 
+        def go_save():
+            global flag
+            flag['need_save'] = True
+            log.debug('GUI go_save')
+
+        def go_tags():
+            global flag
+            flag['tags'] = list2str(web_tags.value)
+            log.debug(f'GUI go_tags {flag["tags"]}')
+
+        def go_load_tags():
+            global flag
+            if flag['new_tags']:
+                tg = db.read(int(track['n']), ('tags',))[0]
+                web_tags.set_value(str2list(tg))
+                log.debug(f'tags loaded: {str2list(tg)}')
+                flag['new_tags'] = False
+
+        def go_set_track_name():
+            t = f'#{track['n']}. {str(os.path.split(track['path'])[1])}'
+            web_track.set_value(t)
+
         ui.colors(primary='#585', secondary='#dfd')
-        with ui.header():
+        with ui.header(elevated=True):
             with ui.row(align_items='center').classes('w-full'):
                 ui.image('logo_s.png').props('fit=scale-down').classes('w-9 h-9')
                 ui.label(app_name).classes('text-h4')
                 ui.space()
-                ui.button(icon='close', on_click=go_exit)
+                with ui.button(icon='menu'):
+                    with ui.menu() as menu:
+                        ui.menu_item('Save data', go_save)
+                        ui.separator()
+                        ui.menu_item('Shutdown', go_exit)
+
         with ui.row().classes('w-full'):
-            with ui.card().classes('w-130 bg-secondary'):
+            with ui.card().classes('w-130 bg-green-100'):
                 web_track = ui.input(label='now play:', placeholder='waiting data..').classes('w-full').props('outlined')
                 web_path = ui.label('waiting data..').classes('text-gray-500')
                 with ui.row().classes('w-full'):
@@ -221,13 +259,18 @@ class GUI: # template from https://github.com/zauberzeug/nicegui/blob/main/examp
                         but_dis = ui.button(text='0', icon='heart_broken', color='grey', on_click=go_dis)
                     ui.space()
                     ui.button('', icon='fast_forward', on_click=go_next)
-            with ui.card().classes('w-130'):
+            with ui.card().classes('w-130 bg-green-100'):
+                web_tags = ui.select(label='Tags', options=all_tags, value='', with_input=True, new_value_mode='add-unique',
+                                     multiple=True).classes('w-full').props('use-chips')
+                ui.button('save', on_click=go_tags)
+            with ui.card().classes('w-130 bg-blue-100'):
                 card_area = ui.textarea('database').classes('w-full h-full').props('outlined')
-        self.message.subscribe(web_path.set_text)
-        self.track.subscribe(web_track.set_value)
+        self.track_path.subscribe(web_path.set_text)
+        self.track_path.subscribe(lambda: go_set_track_name())
         self.tab_data.subscribe(card_area.set_value)
         self.likes.subscribe(but_like.set_text)
         self.dislikes.subscribe(but_dis.set_text)
+        self.tags.subscribe(lambda: go_load_tags())
 
 
 def get_local_ip(): # aishit from https://sky.pro/wiki/media/poluchenie-lokalnogo-ip-adresa-na-python/
@@ -241,6 +284,22 @@ def get_local_ip(): # aishit from https://sky.pro/wiki/media/poluchenie-lokalnog
     finally:
         s.close()
     return ip
+
+def str2list(s: str|None) -> list:
+    if s is not None:
+        lst = s.split(' ')
+        if len(lst) < 1:
+            lst = []
+        return lst
+    else:
+        return []
+
+def list2str(lst: list) -> str:
+    if len(lst) < 1:
+        s = ' '
+    else:
+        s = ' '.join(lst)
+    return s
 
 def total_data():
     tmp = f'total tracks: {db.count()}\n'
@@ -277,7 +336,8 @@ def next_track() -> dict: # TODO no-allow-same-track
 
 def scan_process(): # scan dir process
     log.debug(f'SCAN thread start')
-    global scan_list
+    global flag
+    scan_list = []
     first = (db.count() == 0)
     if not first:
         flag['next_track'] = True
@@ -290,7 +350,7 @@ def scan_process(): # scan dir process
             time.sleep(1)
 
     def scan_dir(path: str):  # scan directories recursively
-        global scan_list
+        nonlocal scan_list
         scan_delay()
         for name in os.listdir(path):
             if os.path.isfile(os.path.join(path, name)):
@@ -308,11 +368,11 @@ def scan_process(): # scan dir process
             if not db.exists('path', pth): # TODO check hash
                 scan_delay()
                 db.write(-1, ('path',), (pth,))
+                flag['need_save'] = True
         log.debug(f'SCAN process end, db count = {db.count()}')
         if first:
             flag['next_track'] = True
             first = False
-    # TODO add db.save if scan make records to db
     time.sleep(1)
 
 
@@ -347,9 +407,9 @@ def cast_process():
 app_name = 'Musicats'
 app_version = 'v1.4'
 app_path = os.getcwd()
-scan_list = []
 track = {'n': '0', 'path': ''}
-flag = {'scan': True, 'next': False, 'next_track': False, 'add_skip': False, 'add_play': False, 'liked': False, 'like': False, 'dis': False, 'exit': False}
+flag = {'new_tags': False, 'tags': '', 'need_save': False, 'scan': True, 'next': False, 'next_track': False, 'add_skip': False, 'add_play': False,
+        'liked': False, 'like': False, 'dis': False, 'exit': False}
 ip_local = get_local_ip()
 port_cast = '8901'
 port_web = '8080'
@@ -361,6 +421,8 @@ log.info(f'{app_name} started cast on {url_cast}, web interface on {url_web}')
 # scan_music(app_path)
 # log.info(f'added music files: {len(playlist)}')
 db.load()
+all_tags = db.get_tags()
+log.debug(f'all_tags: {all_tags}')
 
 thr_scan = threading.Thread(target=scan_process)
 thr_scan.start()
@@ -387,13 +449,20 @@ while True: # main loop
     if flag['add_play']:
         db.inc(int(track['n']), 'play')
         flag['add_play'] = False
+    if flag['tags'] != '':
+        db.write(int(track['n']), ('tags',), (flag['tags'],))
+        flag['tags'] = ''
     if flag['next_track']:
         track = next_track()
         flag['liked'] = False
+        flag['new_tags'] = True
         flag['next_track'] = False
-    thr_gui.message.emit(track['path'])
-    t = f'#{track['n']}. {str(os.path.split(track['path'])[1])}'
-    thr_gui.track.emit(t)
+    if flag['need_save']:
+        db.save()
+        flag['need_save'] = False
+    tg = db.read(int(track['n']), ('tags',))[0]
+    thr_gui.tags.emit(tg.split(' '))
+    thr_gui.track_path.emit(track['path'])
     thr_gui.likes.emit(db.read(int(track['n']), ('like',))[0])
     thr_gui.dislikes.emit(db.read(int(track['n']), ('dis',))[0])
     thr_gui.tab_data.emit(total_data())

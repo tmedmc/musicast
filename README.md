@@ -36,9 +36,16 @@ started 23.11.2026
 + fix unlimited likes
 [release v1.5] on 10.12.2026
 
++ add save/shutdown to menu
++ add tags
+
+- fix scan thread (too long not first)
+- autosave db
+- add import date
+- make filter in next_track by 'only-non-played', 'only-non-react', 'only-wo-dis', only-wo-skip
+
 - config.ini ()
 - web settings tab (music paths, attach database, logs, language)
-- card-play(played/skipped, like, tags, but-next, but-like, but-edit)
 - card-edit(tags, but-save, but-close)
 - card-playlist(include-tags, exclude-tags, no-tags, rate-from-to, none-played, skipped-3more-no, but-apply, but-reset)
 - card-tags(show, add-to-playlist)
