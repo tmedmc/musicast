@@ -38,12 +38,13 @@ started 23.11.2026
 
 + add save/shutdown to menu
 + add tags
++ add filter
++ fix scan thread (too long not first)
+[release v1.6] on 12.12.2026
 
-- fix scan thread (too long not first)
 - autosave db
 - add import date
 - make filter in next_track by 'only-non-played', 'only-non-react', 'only-wo-dis', only-wo-skip
-
 - config.ini ()
 - web settings tab (music paths, attach database, logs, language)
 - card-edit(tags, but-save, but-close)
@@ -57,3 +58,4 @@ started 23.11.2026
 - add uptime
 - Docker
 - auth+users
+- language eng/rus

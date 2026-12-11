@@ -95,12 +95,19 @@ class DataBase:
                 self._data[cnt][keys[i]] = vals[i]
 
     def read(self, uid: int, keys: tuple) -> list: # TESTME
-        cnt = self.count()
-        vls = list()
-        if uid in range(0, cnt):
+        vals = list()
+        if uid in range(0, self.count()):
             for key in keys:
-                vls.append(self._data[uid].get(key, ''))
-        return vls
+                vals.append(self._data[uid].get(key, ''))
+        else:
+            vals = ['']
+        return vals
+
+    def read_line(self, uid: int):
+        tmp = f'#{uid}'
+        for k in self._data[uid].keys():
+            tmp += f' {k}={self._data[uid].get(k, '')}'
+        return tmp
 
     def inc(self, uid: int, key: str, val: int = 1): # increment or decrement int value (default +1)
         d = self._data[uid].get(key, '')
@@ -177,6 +184,7 @@ class GUI: # template from https://github.com/zauberzeug/nicegui/blob/main/examp
         self.likes = Event[str]()
         self.dislikes = Event[str]()
         self.tags = Event[str]()
+        self.filter = Event[str]()
 
     def start(self) -> None: # Start the NiceGUI server in a separate thread
         started = threading.Event()
@@ -236,6 +244,22 @@ class GUI: # template from https://github.com/zauberzeug/nicegui/blob/main/examp
         def go_set_track_name():
             t = f'#{track['n']}. {str(os.path.split(track['path'])[1])}'
             web_track.set_value(t)
+            pl = db.read(int(track['n']), ('play',))[0]
+            if pl == '':
+                pl = '0'
+            sk = db.read(int(track['n']), ('skip',))[0]
+            if sk == '':
+                sk = '0'
+            web_stats.set_text(f'played/skipped: {pl}/{sk} ')
+
+        def go_filter():
+            global playlist_filter
+            playlist_filter = web_filter.value
+            tmp = apply_filter(playlist_filter)
+            if tmp == [-1]:
+                web_filter_note.set_text(f'filtered: 0/{db.count()} ')
+            else:
+                web_filter_note.set_text(f'filtered: {len(tmp)}/{db.count()} ')
 
         ui.colors(primary='#585', secondary='#dfd')
         with ui.header(elevated=True):
@@ -250,9 +274,15 @@ class GUI: # template from https://github.com/zauberzeug/nicegui/blob/main/examp
                         ui.menu_item('Shutdown', go_exit)
 
         with ui.row().classes('w-full'):
+            with ui.card().classes('w-130 bg-red-100'):
+                web_filter = ui.select(label='Filter', options=['', 'no-dis', 'no-play', 'no-skip'], value='',
+                                       with_input=True, new_value_mode='add-unique', on_change=go_filter).classes('w-full').props('outlined clearable')
+                web_filter_note = ui.label('filtered')
+                go_filter()
             with ui.card().classes('w-130 bg-green-100'):
                 web_track = ui.input(label='now play:', placeholder='waiting data..').classes('w-full').props('outlined')
                 web_path = ui.label('waiting data..').classes('text-gray-500')
+                web_stats = ui.label('played/skipped: 0')
                 with ui.row().classes('w-full'):
                     with ui.button_group().props('rounded'):
                         but_like = ui.button(text='0', icon='favorite', color='red', on_click=go_like)
@@ -266,11 +296,12 @@ class GUI: # template from https://github.com/zauberzeug/nicegui/blob/main/examp
             with ui.card().classes('w-130 bg-blue-100'):
                 card_area = ui.textarea('database').classes('w-full h-full').props('outlined')
         self.track_path.subscribe(web_path.set_text)
-        self.track_path.subscribe(lambda: go_set_track_name())
         self.tab_data.subscribe(card_area.set_value)
         self.likes.subscribe(but_like.set_text)
         self.dislikes.subscribe(but_dis.set_text)
         self.tags.subscribe(lambda: go_load_tags())
+        self.filter.subscribe(web_filter.set_value)
+        self.track_path.subscribe(lambda: go_set_track_name())
 
 
 def get_local_ip(): # aishit from https://sky.pro/wiki/media/poluchenie-lokalnogo-ip-adresa-na-python/
@@ -323,13 +354,44 @@ def total_data():
     tmp += f'total played/skipped: {tp}/{ts}'
     return tmp
 
+def apply_filter(filtre: str) -> list:
+    tmp = list()
+    if filtre is None:
+        fil = ''
+    else:
+        fil = str(filtre)
+    if len(fil) > 1:
+        for i in range(0, db.count()):
+            match fil:
+                case 'no-dis':
+                    if str(db.read(i, ('dis',))[0]) in ['', '0']:
+                        tmp.append(i)
+                case 'no-play':
+                    if str(db.read(i, ('play',))[0]) in ['', '0']:
+                        tmp.append(i)
+                case 'no-skip':
+                    if str(db.read(i, ('skip',))[0]) in ['', '0']:
+                        tmp.append(i)
+                case _:
+                    if db.read_line(i).find(fil) != -1:
+                        tmp.append(i)
+        log.debug(f'filter "{fil}" applyed, selected {tmp}')
+    else:
+        tmp = []
+        for i in range(0, db.count()):
+            tmp.append(i)
+    if len(tmp) == 0:
+        tmp = [-1]
+    return tmp
+
 def next_track() -> dict: # TODO no-allow-same-track
-    n = int(random.randint(0, db.count()-1))
+    n = random.choice(apply_filter(playlist_filter))
     tmp = db.read(n, ('path',))
     if len(tmp) > 0:
         path = str(tmp[0])
     else:
         path = ''
+        n = 0
     log.info(f'next_track #{n}: {path}')
     return {'n': str(n), 'path': path}
 
@@ -339,19 +401,19 @@ def scan_process(): # scan dir process
     global flag
     scan_list = []
     first = (db.count() == 0)
+    log.debug(f'SCAN first: {first} ')
     if not first:
         flag['next_track'] = True
 
-    def scan_delay():
+    def scan_delay(delay: int = 1):
         nonlocal first
         if not first:
             if flag['exit']:
                 return
-            time.sleep(1)
+            time.sleep(delay)
 
     def scan_dir(path: str):  # scan directories recursively
         nonlocal scan_list
-        scan_delay()
         for name in os.listdir(path):
             if os.path.isfile(os.path.join(path, name)):
                 if name.endswith('.mp3'):
@@ -363,17 +425,20 @@ def scan_process(): # scan dir process
         #scan to scan_list
         scan_list = []
         scan_dir(app_path)
+        scan_delay(3)
         #push to DB
         for pth in scan_list:
+            scan_delay(3)
             if not db.exists('path', pth): # TODO check hash
-                scan_delay()
                 db.write(-1, ('path',), (pth,))
                 flag['need_save'] = True
         log.debug(f'SCAN process end, db count = {db.count()}')
         if first:
             flag['next_track'] = True
             first = False
-    time.sleep(1)
+        else:
+            scan_delay(3)
+        time.sleep(1)
 
 
 def cast_process():
@@ -405,11 +470,12 @@ def cast_process():
 
 # GLOBAL
 app_name = 'Musicats'
-app_version = 'v1.4'
+app_version = 'v1.6'
 app_path = os.getcwd()
 track = {'n': '0', 'path': ''}
 flag = {'new_tags': False, 'tags': '', 'need_save': False, 'scan': True, 'next': False, 'next_track': False, 'add_skip': False, 'add_play': False,
         'liked': False, 'like': False, 'dis': False, 'exit': False}
+playlist_filter = ''
 ip_local = get_local_ip()
 port_cast = '8901'
 port_web = '8080'
@@ -466,6 +532,7 @@ while True: # main loop
     thr_gui.likes.emit(db.read(int(track['n']), ('like',))[0])
     thr_gui.dislikes.emit(db.read(int(track['n']), ('dis',))[0])
     thr_gui.tab_data.emit(total_data())
+    thr_gui.filter.emit(playlist_filter)
     time.sleep(1)
     if flag['exit']:
         log.debug('exit program, waiting threads')
