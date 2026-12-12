@@ -42,7 +42,12 @@ started 23.11.2026
 + fix scan thread (too long not first)
 [release v1.6] on 12.12.2026
 
-- autosave db
++ fixed reset filtre and tags on refresh page
++ fixed played+skipped in same time
++ save db on select next track
++ correct ui
+[released v1.7] on 13.12.2026
+
 - add import date
 - make filter in next_track by 'only-non-played', 'only-non-react', 'only-wo-dis', only-wo-skip
 - config.ini ()
