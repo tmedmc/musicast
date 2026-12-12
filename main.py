@@ -498,7 +498,7 @@ def cast_process():
 
 # GLOBAL
 app_name = 'Musicats'
-app_version = 'v1.6'
+app_version = 'v1.7'
 app_path = os.getcwd()
 track = {'n': '0', 'path': ''}
 flag = {'new_tags': False, 'tags': '', 'need_save': False, 'scan': True, 'next': False, 'next_track': False, 'add_skip': False, 'add_play': False,
