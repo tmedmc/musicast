@@ -52,9 +52,10 @@ started 23.11.2026
 + flags class
 + change like-dislike
 + config.ini
++ tabbed interface
 
 
-- tabbed interface
+- track class
 - add import date
 - web settings tab (music paths, attach database, logs, language)
 - use https

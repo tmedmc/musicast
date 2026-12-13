@@ -182,29 +182,32 @@ class GUI: # template from https://github.com/zauberzeug/nicegui/blob/main/examp
         def go_load_tags():  # load tags in form
             t = str2list(track['tags'])
             web_tags.set_value(t)
-            log.debug(f'tags "{t}" loaded to form')
 
         def go_refresh():
-            if flag.gui('refresh'):
-                t = track['path']
-                web_path.set_text(t)
-                t = f'{os.path.split(t)[1]}'
-                t = t[:-4]  # fixme cut extension
-                #t = f'{track['n']}. {t}'
-                web_track.set_text(t)
-                # set likes
-                but_like.set_text(db.read(track['n'], 'like'))
+            t = track['path']
+            web_path.set_text(t)
+            t = f'{os.path.split(t)[1]}'
+            t = t[:-4]  # fixme cut extension
+            #t = f'{track['n']}. {t}'
+            web_track.set_text(t)
+            # set likes
+            but_like.set_text(db.read(track['n'], 'like'))
+            if track['liked'] == 1:
+                but_like.set_background_color('red')
+            else:
                 but_like.set_background_color('grey')
-                but_dis.set_text(db.read(track['n'], 'dis'))
+            but_dis.set_text(db.read(track['n'], 'dis'))
+            if track['liked'] == -1:
+                but_dis.set_background_color('red')
+            else:
                 but_dis.set_background_color('grey')
-                # set plays
-                but_play.set_text(db.read(track['n'], 'play'))
-                but_skip.set_text(db.read(track['n'], 'skip'))
-                #
-                go_load_tags()
-                #todo card_area.set_text
-                #tabdb_stats.set_text(self.stats)
-                flag.gui('refresh', True)
+            # set plays
+            but_play.set_text(db.read(track['n'], 'play'))
+            but_skip.set_text(db.read(track['n'], 'skip'))
+            #
+            go_load_tags()
+            #todo card_area.set_text
+            #tabdb_stats.set_text(self.stats)
 
         def go_filter_note():
             tmp = apply_filter(playlist_filter)
@@ -230,37 +233,44 @@ class GUI: # template from https://github.com/zauberzeug/nicegui/blob/main/examp
                         ui.separator()
                         ui.menu_item('Shutdown', go_exit)
 
-        with ui.row().classes('w-full'):
+        with ui.tabs().classes('w-full') as tabs:
+            tab_play = ui.tab('Playlist')
+            tab_edit = ui.tab('Edit')
+            tab_set = ui.tab('Set')
+            tab_info = ui.tab('Info')
+
+        with ui.tab_panels(tabs, value=tab_play).classes('w-full'):
             # card filtre
-            with ui.card().classes('w-130 bg-secondary'):
-                ui.chip('Filter', icon='filter_alt')
+            with ui.tab_panel(tab_play):
                 web_filter = ui.select(options=['', 'no-dis', 'no-play', 'no-skip'], value=playlist_filter,
                                        with_input=True, new_value_mode='add-unique', on_change=go_filter).classes('w-full').props('outlined clearable')
                 web_filter_note = ui.label('')
                 go_filter_note()
-            # card cast
-            with ui.card().classes('w-130 bg-secondary'):
-                ui.chip('Casting', icon='rss_feed')
-                web_track = ui.button('').classes('p-3 w-full text-h6').props('outlined').disable()
-                web_path = ui.label('').classes('text-gray-500')
-                with ui.row().classes('w-full'):
-                    with ui.button_group().props(''):
-                        but_like = ui.button(text='0', icon='favorite', color='grey', on_click=go_like)
-                        but_dis = ui.button(text='0', icon='heart_broken', color='grey', on_click=go_dis)
-                    ui.space()
-                    with ui.button_group().props(''):
-                        but_play = ui.button(text='0', icon='play_arrow').disable()
-                        but_skip = ui.button(text='0', icon='fast_forward', on_click=go_next)
+
             # card tags
-            with ui.card().classes('w-130 bg-secondary'):
-                ui.chip('Tags', icon='tag')
+            with ui.tab_panel(tab_edit):
                 web_tags = ui.select(options=all_tags, value=str2list(db.read(int(track['n']), 'tags')),
                                      with_input=True, new_value_mode='add-unique', multiple=True).classes('w-full').props('use-chips outlined')
                 ui.button('save', on_click=go_tags)
             # card database
-            with ui.card().classes('w-130 bg-secondary'):
+            with ui.tab_panel(tab_set):
                 ui.chip('Database', icon='data_array')
                 tabdb_stats = ui.label('').classes('w-full h-full')
+            #
+            with ui.tab_panel(tab_info):
+                ui.label('about')
+
+        with ui.footer(fixed=True, elevated=True).classes('bg-green-100'):
+            web_track = ui.button('').classes('p-3 w-full text-h6').props('').disable()
+            web_path = ui.label('').classes('text-gray-500')
+            with ui.row().classes('w-full'):
+                with ui.button_group().props(''):
+                    but_like = ui.button(text='0', icon='favorite', color='grey', on_click=go_like)
+                    but_dis = ui.button(text='0', icon='heart_broken', color='grey', on_click=go_dis)
+                ui.space()
+                with ui.button_group().props(''):
+                    but_play = ui.button(text='0', icon='play_arrow').disable()
+                    but_skip = ui.button(text='0', icon='fast_forward', on_click=go_next)
         self.filter.subscribe(web_filter.set_value)
         self.track_path.subscribe(lambda: go_refresh())
 
@@ -473,7 +483,6 @@ while True:  # main loop
         #
         db.save()  # save db
         track = next_track()
-        flag.to_gui('refresh')
 
     # emits to GUI thread
     thr_gui.track_path.emit(track['path'])
