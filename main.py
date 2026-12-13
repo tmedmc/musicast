@@ -10,8 +10,8 @@ import random
 import socket
 from nicegui import Event, app, ui
 from catlogger import CatLogger
-
-log = CatLogger(level=4)
+from catconfig import CatConfig
+from flags import Flags
 
 
 class DataBase:
@@ -116,8 +116,6 @@ class DataBase:
                 return True
         else:
             return False
-#
-db = DataBase()
 
 
 class GUI: # template from https://github.com/zauberzeug/nicegui/blob/main/examples/threaded_nicegui/main.py
@@ -128,10 +126,7 @@ class GUI: # template from https://github.com/zauberzeug/nicegui/blob/main/examp
     def __init__(self) -> None:
         # broadcast data to all clients currently visiting self.root
         self.track_path = Event[str]()
-        self.tab_data = Event[str]()
-        self.likes = Event[str]()
-        self.dislikes = Event[str]()
-        self.tags = Event[str]()
+        self.stats = Event[str]()
         self.filter = Event[str]()
 
     def start(self) -> None: # Start the NiceGUI server in a separate thread
@@ -147,62 +142,69 @@ class GUI: # template from https://github.com/zauberzeug/nicegui/blob/main/examp
 
         def go_next():
             log.debug('GUI go_next')
-            global flag
-            flag['next'] = True
-            flag['add_skip'] = True
+            global track
+            flag.to_cast('next')
+            track['playd'] = -1
 
         def go_exit():
             log.debug('GUI go_exit')
-            global flag
-            flag['exit'] = True
+            flag.to_all('exit')
             ui.notify(f'Shutdown {app_name} ')
 
         def go_like():
             log.debug('GUI go_like')
-            global flag
-            if flag['liked']:
+            global track
+            if track['liked'] == 1:
                 ui.notify('already liked')
             else:
-                flag['like'] = True
+                track['liked'] = 1
+                but_like.set_background_color('red')
+                but_dis.set_background_color('grey')
 
         def go_dis():
             log.debug('GUI go_dis')
-            global flag
-            if flag['liked']:
-                ui.notify('already liked')
+            global track
+            if track['liked'] == -1:
+                ui.notify('already disliked')
             else:
-                flag['dis'] = True
+                track['liked'] = -1
+                but_like.set_background_color('grey')
+                but_dis.set_background_color('red')
 
         def go_save():
             log.debug('GUI go_save')
             db.save()
 
-        def go_tags():
-            global flag
-            flag['tags'] = list2str(web_tags.value)
-            log.debug(f'GUI go_tags {flag["tags"]}')
+        def go_tags():  # load tags from form to var
+            global track
+            track['tags'] = list2str(web_tags.value)
 
-        def go_load_tags():
-            global flag
-            if flag['new_tags']:
-                tg = db.read(int(track['n']),'tags')
-                web_tags.set_value(str2list(tg))
-                log.debug(f'tags loaded: {str2list(tg)}')
-                flag['new_tags'] = False
+        def go_load_tags():  # load tags in form
+            t = str2list(track['tags'])
+            web_tags.set_value(t)
+            log.debug(f'tags "{t}" loaded to form')
 
-        def go_set_track_name():
-            t = f'{str(os.path.split(track['path'])[1])}'
-            t = t[:-4] #fixme
-            #t = f'{track['n']}. {t}'
-            web_track.set_text(t)
-            pl = db.read(int(track['n']), 'play')
-            if pl == '':
-                pl = '0'
-            sk = db.read(int(track['n']), 'skip')
-            if sk == '':
-                sk = '0'
-            but_play.set_text(pl)
-            but_skip.set_text(sk)
+        def go_refresh():
+            if flag.gui('refresh'):
+                t = track['path']
+                web_path.set_text(t)
+                t = f'{os.path.split(t)[1]}'
+                t = t[:-4]  # fixme cut extension
+                #t = f'{track['n']}. {t}'
+                web_track.set_text(t)
+                # set likes
+                but_like.set_text(db.read(track['n'], 'like'))
+                but_like.set_background_color('grey')
+                but_dis.set_text(db.read(track['n'], 'dis'))
+                but_dis.set_background_color('grey')
+                # set plays
+                but_play.set_text(db.read(track['n'], 'play'))
+                but_skip.set_text(db.read(track['n'], 'skip'))
+                #
+                go_load_tags()
+                #todo card_area.set_text
+                #tabdb_stats.set_text(self.stats)
+                flag.gui('refresh', True)
 
         def go_filter_note():
             tmp = apply_filter(playlist_filter)
@@ -216,7 +218,7 @@ class GUI: # template from https://github.com/zauberzeug/nicegui/blob/main/examp
             playlist_filter = web_filter.value
             go_filter_note()
 
-        ui.colors(primary='#585', secondary='#dfd', accent='#975')
+        ui.colors(primary='#585', secondary='#dfd')
         with ui.header(elevated=True):
             with ui.row(align_items='center').classes('w-full'):
                 ui.image('logo_s.png').props('fit=scale-down').classes('w-9 h-9')
@@ -243,7 +245,7 @@ class GUI: # template from https://github.com/zauberzeug/nicegui/blob/main/examp
                 web_path = ui.label('').classes('text-gray-500')
                 with ui.row().classes('w-full'):
                     with ui.button_group().props(''):
-                        but_like = ui.button(text='0', icon='favorite', color='red', on_click=go_like)
+                        but_like = ui.button(text='0', icon='favorite', color='grey', on_click=go_like)
                         but_dis = ui.button(text='0', icon='heart_broken', color='grey', on_click=go_dis)
                     ui.space()
                     with ui.button_group().props(''):
@@ -252,21 +254,15 @@ class GUI: # template from https://github.com/zauberzeug/nicegui/blob/main/examp
             # card tags
             with ui.card().classes('w-130 bg-secondary'):
                 ui.chip('Tags', icon='tag')
-                web_tags = ui.select(options=all_tags, value=str2list(db.read(int(track['n']), 'tags')), with_input=True, new_value_mode='add-unique',
-                                     multiple=True).classes('w-full').props('use-chips outlined')
+                web_tags = ui.select(options=all_tags, value=str2list(db.read(int(track['n']), 'tags')),
+                                     with_input=True, new_value_mode='add-unique', multiple=True).classes('w-full').props('use-chips outlined')
                 ui.button('save', on_click=go_tags)
             # card database
             with ui.card().classes('w-130 bg-secondary'):
                 ui.chip('Database', icon='data_array')
-                #card_area = ui.textarea('').classes('w-full h-full').props('outlined no-border').disable()
-                card_area = ui.label('').classes('w-full h-full')
-        self.track_path.subscribe(web_path.set_text)
-        self.tab_data.subscribe(card_area.set_text)
-        self.likes.subscribe(but_like.set_text)
-        self.dislikes.subscribe(but_dis.set_text)
-        self.tags.subscribe(lambda: go_load_tags())
+                tabdb_stats = ui.label('').classes('w-full h-full')
         self.filter.subscribe(web_filter.set_value)
-        self.track_path.subscribe(lambda: go_set_track_name())
+        self.track_path.subscribe(lambda: go_refresh())
 
 
 def get_local_ip(): # aishit from https://sky.pro/wiki/media/poluchenie-lokalnogo-ip-adresa-na-python/
@@ -281,7 +277,7 @@ def get_local_ip(): # aishit from https://sky.pro/wiki/media/poluchenie-lokalnog
         s.close()
     return ip
 
-def str2list(s: str|None) -> list:
+def str2list(s: str|None) -> list:  # string format tags convert to list
     if s is not None:
         lst = s.split(' ')
         if len(lst) < 1:
@@ -290,7 +286,7 @@ def str2list(s: str|None) -> list:
     else:
         return []
 
-def list2str(lst: list) -> str:
+def list2str(lst: list) -> str:  # list format tags convert to string
     if len(lst) < 1:
         s = ' '
     else:
@@ -354,22 +350,21 @@ def next_track() -> dict: # TODO no-allow-same-track
     if path == '':
         n = 0
     log.info(f'next_track #{n}: {path}')
-    return {'n': str(n), 'path': path}
+    return {'n': n, 'path': path, 'tags': db.read(n, 'tags'), 'playd': 0, 'liked': 0}
 
 
-def scan_process(): # scan dir process
+def scan_process():  # scan dir process
     log.debug(f'SCAN thread start')
-    global flag
     scan_list = []
     first = (db.count() == 0)
     log.debug(f'SCAN first: {first} ')
     if not first:
-        flag['next_track'] = True
+        flag.to_main('next_track')
 
     def scan_delay(delay: int = 1):
         nonlocal first
         if not first:
-            if flag['exit']:
+            if flag.scan('exit'):
                 return
             time.sleep(delay)
 
@@ -382,8 +377,8 @@ def scan_process(): # scan dir process
             elif os.path.isdir(os.path.join(path, name)):
                 scan_dir(os.path.join(path, name))
 
-    while flag['scan'] and not flag['exit']:
-        #scan to scan_list
+    while flag.scan('scan') and not flag.scan('exit'):
+        # scan to scan_list
         scan_list = []
         scan_dir(app_path)
         scan_delay(3)
@@ -392,10 +387,9 @@ def scan_process(): # scan dir process
             scan_delay(3)
             if not db.exists('path', pth): # TODO check hash
                 db.write(-1, ('path',), (pth,))
-                flag['need_save'] = True
         log.debug(f'SCAN process end, db count = {db.count()}')
         if first:
-            flag['next_track'] = True
+            flag.to_main('next_track')
             first = False
         else:
             scan_delay(3)
@@ -404,10 +398,10 @@ def scan_process(): # scan dir process
 
 def cast_process():
     log.debug(f'CAST thread start')
-    global flag, track
-    while not flag['exit']:
-        while track['path'] == '' or flag['next_track']:
-            if flag['exit']:
+    global track
+    while not flag.cast('exit'):
+        while track['path'] == '' or flag.main('next_track'):
+            if flag.cast('exit'):
                 return
             time.sleep(1)
         cast_path = track['path']
@@ -415,14 +409,14 @@ def cast_process():
         log.debug(f'CAST cmd: {' '.join(cmd)}')
         try:
             sub = subprocess.Popen(args=cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            while sub.poll() is None and not flag['next'] and not flag['exit']:
+            while sub.poll() is None and not flag.cast('next', True) and not flag.cast('exit'):
                 time.sleep(1)  # main delay while track cast
             log.debug(f'CAST play end')
-            flag['add_play'] = True
-            flag['next'] = False
-            flag['next_track'] = True
+            if track['playd'] == 0:
+                track['playd'] = 1
+            flag.to_main('next_track')
             try:
-                sub.terminate()  # TESTME changed on .kill ? sub.terminate()
+                sub.terminate()  # change on .kill ?
             except Exception as e:
                 log.warning(f'CAST error on terminate subprocess {e}')
         except Exception as e:
@@ -432,20 +426,22 @@ def cast_process():
 app_name = 'Musicats'
 app_version = 'v1.7'
 app_path = os.getcwd()
-track = {'n': '0', 'path': ''}
-flag = {'new_tags': False, 'tags': '', 'need_save': False, 'scan': True, 'next': False, 'next_track': False, 'add_skip': False, 'add_play': False,
-        'liked': False, 'like': False, 'dis': False, 'exit': False}
-playlist_filter = ''
+
+config = CatConfig()
+config.load()
+log = CatLogger(level=int(config.get('loglevel', '3')))
+db = DataBase(config.get('base_path', 'database.db'))
+track = {'n': 0, 'path': '', 'tags': '', 'playd': 0, 'liked': 0}
+flag = Flags()
+playlist_filter = config.get('filter', '')
 ip_local = get_local_ip()
-port_cast = '8901'
-port_web = '8080'
+port_cast = config.get('port_cast', '8901')
+port_web = config.get('port_web', '8080')
 url_cast = f'http://{ip_local}:{port_cast}'
 url_web = f'http://{ip_local}:{port_web}'
 
 # BEGIN
 log.info(f'{app_name} started cast on {url_cast}, web interface on {url_web}')
-# scan_music(app_path)
-# log.info(f'added music files: {len(playlist)}')
 db.load()
 all_tags = db.get_tags()
 log.debug(f'all_tags: {all_tags}')
@@ -459,51 +455,34 @@ thr_cast.start()
 thr_gui = GUI()
 thr_gui.start()
 
-while True: # main loop
+while True:  # main loop
 
-    if not flag['liked']: # reacts
-        if flag['like']:
-            db.inc(int(track['n']), 'like')
-            flag['like'] = False
-            flag['liked'] = True
-        if flag['dis']:
-            db.inc(int(track['n']), 'dis')
-            flag['dis'] = False
-            flag['liked'] = True
-
-    if flag['tags'] != '': # write tags
-        db.write(int(track['n']), ('tags',), (flag['tags'],))
-        flag['tags'] = ''
-
-    if flag['next_track']: # select next track
-        # add played/skipped
-        if flag['add_skip']:
-            db.inc(int(track['n']), 'skip')
-        elif flag['add_play']:
-            db.inc(int(track['n']), 'play')
-        flag['add_skip'] = False
-        flag['add_play'] = False
+    if flag.main('next_track', True):  # select next track
+        # add playd
+        match track['playd']:
+            case 1:
+                db.inc(track['n'], 'play')
+            case -1:
+                db.inc(track['n'], 'skip')
+        # add liked
+        match track['liked']:
+            case 1:
+                db.inc(track['n'], 'like')
+            case -1:
+                db.inc(track['n'], 'dis')
         #
+        db.save()  # save db
         track = next_track()
-        flag['liked'] = False
-        flag['new_tags'] = True
-        flag['next_track'] = False
-        # save if it need
-        db.save() #save db
+        flag.to_gui('refresh')
+
     # emits to GUI thread
-    thr_gui.tags.emit(db.read(int(track['n']), 'tags'))
     thr_gui.track_path.emit(track['path'])
-    thr_gui.likes.emit(db.read(int(track['n']), 'like'))
-    thr_gui.dislikes.emit(db.read(int(track['n']), 'dis'))
-    thr_gui.tab_data.emit(total_data())
+    thr_gui.stats.emit(total_data())
     thr_gui.filter.emit(playlist_filter)
-    #
-    if flag['need_save']:  # save db
-        db.save()
-        flag['need_save'] = False
     time.sleep(1)
-    if flag['exit']:
+    if flag.main('exit'):
         log.debug('exit program, waiting threads')
+        config.save()
         while thr_scan.is_alive() or thr_cast.is_alive():
             time.sleep(1)
         os._exit(0)

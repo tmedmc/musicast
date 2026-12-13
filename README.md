@@ -49,12 +49,13 @@ started 23.11.2026
 [released v1.7] on 13.12.2026
 
 + fixed reacts
++ flags class
++ change like-dislike
++ config.ini
 
-- flags class
 
 - tabbed interface
 - add import date
-- config.ini ()
 - web settings tab (music paths, attach database, logs, language)
 - use https
 - EXIFs
