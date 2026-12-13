@@ -48,6 +48,8 @@ started 23.11.2026
 + correct ui
 [released v1.7] on 13.12.2026
 
++ fixed reacts
+
 - add import date
 - make filter in next_track by 'only-non-played', 'only-non-react', 'only-wo-dis', only-wo-skip
 - config.ini ()
