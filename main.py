@@ -4,76 +4,30 @@ Musicast is a music cast system for local network
 started 23.11.2026
 """
 import os, os.path
-import time, datetime
+import time
 import subprocess, threading
 import random
 import socket
 from nicegui import Event, app, ui
+from catlogger import CatLogger
 
-
-class CatLogger: # CatLogger v11 from 04.12.2026
-    """
-    CatLogger yet another logger
-    """
-    def __init__(self, path: str = 'log.log', level: int = 3, to_print: bool = True, to_file: bool = True):
-        self.path = path
-        self.mode = (to_print, to_file) # (print, file)
-        self.lol = level # Levels Of Logging: -1-disable, 0-none/reset/firstline, 1-err, 2-warn, 3-info, 4-debug
-        # shrink log
-        try:
-            if os.path.getsize(self.path) > 1024 ** 2:
-                self._reset()
-        except FileNotFoundError:
-            pass
-        # first line
-        if self.lol > -1:
-            self._log('', 0)
-
-    def _log(self, message: str, level: int = 3): # level 0-reset, 1-err, 2-warn, 3-info, 4-debug
-        if level <= self.lol:
-            text = datetime.datetime.now().strftime('%d.%m.%Y %H:%M:%S ') # timestamp
-            match level:
-                case 0: # first line
-                    text += 'log by CatLogger started'
-                case 1:
-                    text += '[ERR] '
-                case 2:
-                    text += '[WARN] '
-                case 3:
-                    text += '[INFO] '
-                case 4:
-                    text += '[DEBUG] '
-            text += message
-            if self.mode[0]:
-                print(text)
-            if self.mode[1]:
-                with open(self.path, 'a') as f:
-                    f.write(text + '\n')
-
-    def debug(self, message: str):
-        self._log(message, 4)
-
-    def info(self, message: str):
-        self._log(message, 3)
-
-    def warning(self, message: str):
-        self._log(message, 2)
-
-    def error(self, message: str):
-        self._log(message, 1)
-
-    def _reset(self): # reset log file
-        os.rename(self.path, 'old' + self.path)
-        self._log('', 0)
-#
 log = CatLogger(level=4)
 
 
 class DataBase:
     def __init__(self, path: str = 'database.db'):
-        self.path = path
+        self._path = path
         self._data = []
         # TODO check base and create if not exists
+
+    def set_path(self, path: str) -> bool:  # set new database path
+        #check valid
+        if os.path.exists(os.path.split(path)[0]):
+            #set
+            self._path = path
+            return True
+        else:
+            return False
 
     def count(self) -> int:
         return len(self._data)
@@ -94,7 +48,7 @@ class DataBase:
             for i in range(0, len(keys)):
                 self._data[cnt][keys[i]] = vals[i]
 
-    def read(self, uid: int, key: str) -> str: # TESTME
+    def read(self, uid: int, key: str) -> str:
         val = ''
         if uid in range(0, self.count()):
             val = self._data[uid].get(key, '')
@@ -106,7 +60,7 @@ class DataBase:
             tmp += f' {k}={self._data[uid].get(k, '')}'
         return tmp
 
-    def inc(self, uid: int, key: str, val: int = 1): # increment or decrement int value (default +1)
+    def inc(self, uid: int, key: str, val: int = 1):  # increment or decrement int value (default +1)
         d = self._data[uid].get(key, '')
         if d != '':
             d = int(d)
@@ -114,14 +68,14 @@ class DataBase:
             d = 0
         self._data[uid][key] = d + val
 
-    def get_key(self, key: str) -> list: # get list of values from db where key=key
+    def get_key(self, key: str) -> list:  # get list of values from db where key=key
         l1 = []
         for i in self._data:
             if i.get(key):
                 l1.append(i[key])
         return l1
 
-    def get_tags(self) -> list: # get all tags from db
+    def get_tags(self) -> list:  # get all tags from db
         tgs = list()
         for i in self._data:
             if i.get('tags'):
@@ -130,24 +84,22 @@ class DataBase:
                         tgs.append(j)
         return tgs
 
-    def save(self): # save db to file
-        if self.count() > 0:
-            with open(self.path, 'w') as f:
-                log.info(f'DB save to file..')
+    def save(self) -> bool:  # save db to file
+        if self.count() > 0 and self._path != '':
+            with open(self._path, 'w') as f:
                 for i in self._data:
                     raw = ''
                     for k in i.keys():
-                        raw += f'{k}={i[k]};' # TODO refactoring for faster process
+                        raw = raw + str(k) + '=' + str(i[k]) + ';'
                     raw = raw[:-1] + '\n'
                     f.writelines(raw)
-                log.debug(f'DB saved complete')
+                return True
         else:
-            log.debug(f'DB no data for save to file')
+            return False
 
-    def load(self): # load db from file
-        if os.path.isfile(self.path):
-            with open(self.path, 'r') as f:
-                log.info(f'DB load from file..')
+    def load(self) -> bool: # load db from file
+        if os.path.isfile(self._path):
+            with open(self._path, 'r') as f:
                 cnt = 0
                 self._data = []
                 raw = f.readline()
@@ -161,9 +113,9 @@ class DataBase:
                     cnt += 1
                     raw = f.readline()
                     raw = raw.strip()
-                log.debug(f'DB load complete, loaded {self.count()} items')
+                return True
         else:
-            log.info(f'DB file not exists')
+            return False
 #
 db = DataBase()
 

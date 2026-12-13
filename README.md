@@ -50,19 +50,18 @@ started 23.11.2026
 
 + fixed reacts
 
+- flags class
+
+- tabbed interface
 - add import date
-- make filter in next_track by 'only-non-played', 'only-non-react', 'only-wo-dis', only-wo-skip
 - config.ini ()
 - web settings tab (music paths, attach database, logs, language)
-- card-edit(tags, but-save, but-close)
-- card-playlist(include-tags, exclude-tags, no-tags, rate-from-to, none-played, skipped-3more-no, but-apply, but-reset)
-- card-tags(show, add-to-playlist)
 - use https
 - EXIFs
 - add more formats
 - detect duplicates and not-exists in scan process
-- add auto install ffmpeg
 - add uptime
 - Docker
 - auth+users
 - language eng/rus
+- rename track file
