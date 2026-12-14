@@ -54,9 +54,11 @@ started 23.11.2026
 + config.ini
 + tabbed interface
 + settings tab (music paths, scan mode, language)
++ language eng/rus
+[released v1.8] on 14.12.2026
 
 
-- language eng/rus
+- fix slow start (from scan?)
 - lazy scan
 - track class
 - add import date

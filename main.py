@@ -11,6 +11,7 @@ import socket
 from nicegui import Event, app, ui
 from catlogger import CatLogger
 from catconfig import CatConfig
+from catlang import CatLang
 from flags import Flags
 
 
@@ -157,13 +158,13 @@ class GUI: # template from https://github.com/zauberzeug/nicegui/blob/main/examp
         def go_exit():
             log.debug('GUI go_exit')
             flag.to_all('exit')
-            ui.notify(f'Shutdown {app_name} ')
+            ui.notify(txt.get('Shutdown') + ' ' + app_name)
 
         def go_like():
             log.debug('GUI go_like')
             global track
             if track['liked'] == 1:
-                ui.notify('already liked')
+                ui.notify(txt.get('already liked'))
             else:
                 track['liked'] = 1
                 but_like.set_background_color('red')
@@ -173,7 +174,7 @@ class GUI: # template from https://github.com/zauberzeug/nicegui/blob/main/examp
             log.debug('GUI go_dis')
             global track
             if track['liked'] == -1:
-                ui.notify('already disliked')
+                ui.notify(txt.get('already disliked'))
             else:
                 track['liked'] = -1
                 but_like.set_background_color('grey')
@@ -188,7 +189,10 @@ class GUI: # template from https://github.com/zauberzeug/nicegui/blob/main/examp
             config.set('path_music', set_music_path.value) # todo check user input
             config.set('scan_mode', set_scan_mode.value)
             config.set('lang', set_lang.value)
+            txt.select(config.get('lang'))
             config.save()
+            ui.navigate.reload()
+            tabs.set_value('sets')
 
         def go_tags():  # load tags from form to var
             global track
@@ -227,9 +231,9 @@ class GUI: # template from https://github.com/zauberzeug/nicegui/blob/main/examp
         def go_filter_note():
             tmp = apply_filter(playlist_filter)
             if tmp == [-1]:
-                web_filter_note.set_text(f'filtered: 0/{db.count()} ')
+                web_filter_note.set_text(f'{txt.get('filtered')}: 0/{db.count()} ')
             else:
-                web_filter_note.set_text(f'filtered: {len(tmp)}/{db.count()} ')
+                web_filter_note.set_text(f'{txt.get('filtered')}: {len(tmp)}/{db.count()} ')
 
         def go_filter():
             global playlist_filter
@@ -244,15 +248,15 @@ class GUI: # template from https://github.com/zauberzeug/nicegui/blob/main/examp
                 ui.space()
                 with ui.button(icon='menu'):
                     with ui.menu() as menu:
-                        ui.menu_item('Save data', go_save)
+                        ui.menu_item(txt.get('Save db'), go_save)
                         ui.separator()
-                        ui.menu_item('Shutdown', go_exit)
+                        ui.menu_item(txt.get('Shutdown'), go_exit)
 
         with ui.tabs().classes('w-full') as tabs:
-            tab_play = ui.tab('Playlist')
-            tab_edit = ui.tab('Edit')
-            tab_set = ui.tab('Set')
-            tab_info = ui.tab('Info')
+            tab_play = ui.tab(txt.get('Playlist'))
+            tab_edit = ui.tab(txt.get('Edit'))
+            tab_set = ui.tab(name='sets', label=txt.get('Set'))
+            tab_info = ui.tab(txt.get('Info'))
 
         with (((ui.tab_panels(tabs, value=tab_play).classes('w-full')))):
             # tab playlist
@@ -266,16 +270,16 @@ class GUI: # template from https://github.com/zauberzeug/nicegui/blob/main/examp
             with ui.tab_panel(tab_edit):
                 edit_tags = ui.select(options=all_tags, value=str2list(db.read(int(track['n']), 'tags')),
                                      with_input=True, new_value_mode='add-unique', multiple=True).classes('w-full').props('use-chips outlined')
-                ui.button('save', on_click=go_tags)
+                ui.button(txt.get('save'), on_click=go_tags)
             # tab settings
             with ui.tab_panel(tab_set):
-                set_music_path = ui.input(label='Path to music', value=config.get('path_music', app_path)
+                set_music_path = ui.input(label=txt.get('Path to music'), value=config.get('path_music', app_path)
                                           ).classes('w-full').props('outlined')
-                set_scan_mode = ui.select(label='Scan mode', options=['stop', 'once', 'scan'], value=config.get('scan_mode', 'scan')
+                set_scan_mode = ui.select(label=txt.get('Scan mode'), options=['stop', 'once', 'scan'], value=config.get('scan_mode', 'scan')
                                           ).classes('w-full').props('outlined')
-                set_lang = ui.select(label='Language', options=['English', 'Russian'], value=config.get('lang', 'English')
+                set_lang = ui.select(label=txt.get('Language'), options=['English', 'Русский'], value=config.get('lang')
                                      ).classes('w-full').props('outlined')
-                ui.button(text='Apply', on_click=go_save_settings)
+                ui.button(text=txt.get('Apply'), on_click=go_save_settings)
             # tab info
             with ui.tab_panel(tab_info):
                 ui.label(f'{app_name} {app_version}')
@@ -467,7 +471,7 @@ def cast_process():
 
 # GLOBAL
 app_name = 'Musicats'
-app_version = 'v1.7'
+app_version = 'v1.8'
 app_path = os.getcwd()
 data_path = app_path
 
@@ -475,6 +479,9 @@ data_path = app_path
 config = CatConfig(data_path)  # 'loglevel', 'path_music', 'scan_mode', 'path_data', 'lang', 'filter', 'port_cast', 'port_web'
 config.load()
 log = CatLogger(path=data_path, level=int(config.get('loglevel', '3')))
+txt = CatLang(data_path)
+txt.load()
+txt.select(config.get('lang', 'English'))
 db = DataBase(data_path)
 track = {'n': 0, 'path': '', 'tags': '', 'playd': 0, 'liked': 0}
 flag = Flags()
@@ -526,6 +533,7 @@ while True:  # main loop
     #
     if flag.main('need_save', True):
         db.save()
+        txt.save()
     time.sleep(1)
     if flag.main('exit'):
         log.debug('exit program, waiting threads')
