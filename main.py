@@ -91,6 +91,7 @@ class DataBase:
                 for j in i['tags'].split(' '):
                     if j not in tgs:
                         tgs.append(j)
+        tgs.sort()
         return tgs
 
     def save(self) -> bool:  # save db to file
@@ -224,6 +225,7 @@ class GUI: # template from https://github.com/zauberzeug/nicegui/blob/main/examp
             but_play.set_text(db.read(track['n'], 'play'))
             but_skip.set_text(db.read(track['n'], 'skip'))
             #
+            #if flag.gui('refresh', True):
             go_load_tags()
             #todo card_area.set_text
             #tabdb_stats.set_text(self.stats)
@@ -238,6 +240,7 @@ class GUI: # template from https://github.com/zauberzeug/nicegui/blob/main/examp
         def go_filter():
             global playlist_filter
             playlist_filter = web_filter.value
+            config.set('filter', playlist_filter)
             go_filter_note()
 
         ui.colors(primary='#585', secondary='#dfd')
@@ -255,24 +258,27 @@ class GUI: # template from https://github.com/zauberzeug/nicegui/blob/main/examp
         with ui.tabs().classes('w-full') as tabs:
             tab_play = ui.tab(txt.get('Playlist'))
             tab_edit = ui.tab(txt.get('Edit'))
-            tab_set = ui.tab(name='sets', label=txt.get('Set'))
+            tab_set = ui.tab(txt.get('Settings'))
             tab_info = ui.tab(txt.get('Info'))
 
-        with (((ui.tab_panels(tabs, value=tab_play).classes('w-full')))):
+        with ui.tab_panels(tabs, value=tab_play).classes('w-full'):
             # tab playlist
             with ui.tab_panel(tab_play):
-                web_filter = ui.select(options=['', 'no-dis', 'no-play', 'no-skip'], value=playlist_filter,
+                ui.label(txt.get('playlist, filter, history'))
+                web_filter = ui.select(options=['', 'no-dis', 'no-play-skip', 'no-skip'], value=playlist_filter,
                                        with_input=True, new_value_mode='add-unique', on_change=go_filter).classes('w-full').props('outlined clearable')
                 web_filter_note = ui.label('')
                 go_filter_note()
 
             # tab edit
             with ui.tab_panel(tab_edit):
-                edit_tags = ui.select(options=all_tags, value=str2list(db.read(int(track['n']), 'tags')),
-                                     with_input=True, new_value_mode='add-unique', multiple=True).classes('w-full').props('use-chips outlined')
-                ui.button(txt.get('save'), on_click=go_tags)
+                ui.label(txt.get('edit tags, name and counts'))
+                edit_tags = ui.select(options=all_tags, value=str2list(track['tags']), with_input=True, on_change=go_tags,
+                                      new_value_mode='add-unique', multiple=True).classes('w-full').props('use-chips outlined')
+
             # tab settings
             with ui.tab_panel(tab_set):
+                ui.label(txt.get('settings'))
                 set_music_path = ui.input(label=txt.get('Path to music'), value=config.get('path_music', app_path)
                                           ).classes('w-full').props('outlined')
                 set_scan_mode = ui.select(label=txt.get('Scan mode'), options=['stop', 'once', 'scan'], value=config.get('scan_mode', 'scan')
@@ -280,12 +286,19 @@ class GUI: # template from https://github.com/zauberzeug/nicegui/blob/main/examp
                 set_lang = ui.select(label=txt.get('Language'), options=['English', 'Русский'], value=config.get('lang')
                                      ).classes('w-full').props('outlined')
                 ui.button(text=txt.get('Apply'), on_click=go_save_settings)
+
             # tab info
             with ui.tab_panel(tab_info):
-                ui.label(f'{app_name} {app_version}')
+                ui.label(txt.get('about'))
+                ui.label(f'{app_name} {app_version}').classes('text-h6')
                 ui.markdown('''
-                music cast system for local network with web interface
-                started 23.11.2026
+                > my pet-project
+                > 
+                > music cast system for local network with web interface
+                > 
+                > @tmedmc
+                > 
+                > started 23.11.2026
                 ''')
 
         with ui.footer(fixed=True, elevated=True).classes('bg-green-100'):
@@ -365,9 +378,10 @@ def apply_filter(filtre: str) -> list:
                 case 'no-dis':
                     if db.read(i, 'dis') in ['', '0']:
                         tmp.append(i)
-                case 'no-play':
+                case 'no-play-skip':
                     if db.read(i, 'play') in ['', '0']:
-                        tmp.append(i)
+                        if db.read(i, 'skip') in ['', '0']:
+                            tmp.append(i)
                 case 'no-skip':
                     if db.read(i, 'skip') in ['', '0']:
                         tmp.append(i)
@@ -509,7 +523,7 @@ thr_gui.start()
 
 while True:  # main loop
 
-    if flag.main('next_track', True):  # select next track
+    if flag.main('next_track'):  # select next track
         # add playd
         match track['playd']:
             case 1:
@@ -525,6 +539,8 @@ while True:  # main loop
         #
         db.save()  # save db
         track = next_track()
+        flag.to_gui('refresh')
+        flag.main('next_track', True)  # reset flag
 
     # emits to GUI thread
     thr_gui.track_path.emit(track['path'])
@@ -533,11 +549,12 @@ while True:  # main loop
     #
     if flag.main('need_save', True):
         db.save()
+        all_tags = db.get_tags()
+        config.save()
         txt.save()
     time.sleep(1)
     if flag.main('exit'):
         log.debug('exit program, waiting threads')
-        config.save()
         while thr_scan.is_alive() or thr_cast.is_alive():
             time.sleep(1)
         os._exit(0)

@@ -57,11 +57,17 @@ started 23.11.2026
 + language eng/rus
 [released v1.8] on 14.12.2026
 
++ fix save filter
++ fix next_track
++ extend filter 'no-play'
++ fix edit tags, remove but save
 
 - fix slow start (from scan?)
 - lazy scan
+- add ports to sets
 - track class
 - add import date
+- add color theme in setss
 - use https
 - EXIFs
 - add more formats
