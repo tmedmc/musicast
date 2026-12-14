@@ -15,10 +15,13 @@ from flags import Flags
 
 
 class DataBase:
-    def __init__(self, path: str = 'database.db'):
-        self._path = path
+    def __init__(self, path: str = ''):
+        self._path = os.path.join(path, 'database.db')
         self._data = []
         # TODO check base and create if not exists
+
+    def get_path(self):
+        return self._path
 
     def set_path(self, path: str) -> bool:  # set new database path
         #check valid
@@ -28,6 +31,11 @@ class DataBase:
             return True
         else:
             return False
+
+    def move(self,path):
+        old = self._path
+        self._path = os.path.join(path, 'database.db')
+        os.rename(old, self._path)
 
     def count(self) -> int:
         return len(self._data)
@@ -173,15 +181,22 @@ class GUI: # template from https://github.com/zauberzeug/nicegui/blob/main/examp
 
         def go_save():
             log.debug('GUI go_save')
-            db.save()
+            flag.to_main('need_save')
+
+        def go_save_settings():
+            log.debug('GUI go_save_settings')
+            config.set('path_music', set_music_path.value) # todo check user input
+            config.set('scan_mode', set_scan_mode.value)
+            config.set('lang', set_lang.value)
+            config.save()
 
         def go_tags():  # load tags from form to var
             global track
-            track['tags'] = list2str(web_tags.value)
+            track['tags'] = list2str(edit_tags.value)
 
         def go_load_tags():  # load tags in form
             t = str2list(track['tags'])
-            web_tags.set_value(t)
+            edit_tags.set_value(t)
 
         def go_refresh():
             t = track['path']
@@ -189,7 +204,7 @@ class GUI: # template from https://github.com/zauberzeug/nicegui/blob/main/examp
             t = f'{os.path.split(t)[1]}'
             t = t[:-4]  # fixme cut extension
             #t = f'{track['n']}. {t}'
-            web_track.set_text(t)
+            web_display.set_text(t)
             # set likes
             but_like.set_text(db.read(track['n'], 'like'))
             if track['liked'] == 1:
@@ -239,29 +254,38 @@ class GUI: # template from https://github.com/zauberzeug/nicegui/blob/main/examp
             tab_set = ui.tab('Set')
             tab_info = ui.tab('Info')
 
-        with ui.tab_panels(tabs, value=tab_play).classes('w-full'):
-            # card filtre
+        with (((ui.tab_panels(tabs, value=tab_play).classes('w-full')))):
+            # tab playlist
             with ui.tab_panel(tab_play):
                 web_filter = ui.select(options=['', 'no-dis', 'no-play', 'no-skip'], value=playlist_filter,
                                        with_input=True, new_value_mode='add-unique', on_change=go_filter).classes('w-full').props('outlined clearable')
                 web_filter_note = ui.label('')
                 go_filter_note()
 
-            # card tags
+            # tab edit
             with ui.tab_panel(tab_edit):
-                web_tags = ui.select(options=all_tags, value=str2list(db.read(int(track['n']), 'tags')),
+                edit_tags = ui.select(options=all_tags, value=str2list(db.read(int(track['n']), 'tags')),
                                      with_input=True, new_value_mode='add-unique', multiple=True).classes('w-full').props('use-chips outlined')
                 ui.button('save', on_click=go_tags)
-            # card database
+            # tab settings
             with ui.tab_panel(tab_set):
-                ui.chip('Database', icon='data_array')
-                tabdb_stats = ui.label('').classes('w-full h-full')
-            #
+                set_music_path = ui.input(label='Path to music', value=config.get('path_music', app_path)
+                                          ).classes('w-full').props('outlined')
+                set_scan_mode = ui.select(label='Scan mode', options=['stop', 'once', 'scan'], value=config.get('scan_mode', 'scan')
+                                          ).classes('w-full').props('outlined')
+                set_lang = ui.select(label='Language', options=['English', 'Russian'], value=config.get('lang', 'English')
+                                     ).classes('w-full').props('outlined')
+                ui.button(text='Apply', on_click=go_save_settings)
+            # tab info
             with ui.tab_panel(tab_info):
-                ui.label('about')
+                ui.label(f'{app_name} {app_version}')
+                ui.markdown('''
+                music cast system for local network with web interface
+                started 23.11.2026
+                ''')
 
         with ui.footer(fixed=True, elevated=True).classes('bg-green-100'):
-            web_track = ui.button('').classes('p-3 w-full text-h6').props('').disable()
+            web_display = ui.button('').classes('p-3 w-full text-h6').props('').disable()
             web_path = ui.label('').classes('text-gray-500')
             with ui.row().classes('w-full'):
                 with ui.button_group().props(''):
@@ -366,13 +390,15 @@ def next_track() -> dict: # TODO no-allow-same-track
 def scan_process():  # scan dir process
     log.debug(f'SCAN thread start')
     scan_list = []
-    first = (db.count() == 0)
+    first = (db.count() == 0) # todo slow endless scan
     log.debug(f'SCAN first: {first} ')
     if not first:
         flag.to_main('next_track')
 
     def scan_delay(delay: int = 1):
         nonlocal first
+        if flag.scan('fast'):
+            first = True
         if not first:
             if flag.scan('exit'):
                 return
@@ -387,10 +413,15 @@ def scan_process():  # scan dir process
             elif os.path.isdir(os.path.join(path, name)):
                 scan_dir(os.path.join(path, name))
 
-    while flag.scan('scan') and not flag.scan('exit'):
+    while not flag.scan('exit'):
+
+        while config.get('scan_mode') == 'stop':
+            if flag.scan('exit'):
+                return
+            time.sleep(1)
         # scan to scan_list
         scan_list = []
-        scan_dir(app_path)
+        scan_dir(config.get('path_music', app_path))
         scan_delay(3)
         #push to DB
         for pth in scan_list:
@@ -403,6 +434,8 @@ def scan_process():  # scan dir process
             first = False
         else:
             scan_delay(3)
+        if config.get('scan_mode') == 'once':
+            config.set('scan_mode', 'stop')
         time.sleep(1)
 
 
@@ -436,11 +469,13 @@ def cast_process():
 app_name = 'Musicats'
 app_version = 'v1.7'
 app_path = os.getcwd()
+data_path = app_path
 
-config = CatConfig()
+
+config = CatConfig(data_path)  # 'loglevel', 'path_music', 'scan_mode', 'path_data', 'lang', 'filter', 'port_cast', 'port_web'
 config.load()
-log = CatLogger(level=int(config.get('loglevel', '3')))
-db = DataBase(config.get('base_path', 'database.db'))
+log = CatLogger(path=data_path, level=int(config.get('loglevel', '3')))
+db = DataBase(data_path)
 track = {'n': 0, 'path': '', 'tags': '', 'playd': 0, 'liked': 0}
 flag = Flags()
 playlist_filter = config.get('filter', '')
@@ -488,6 +523,9 @@ while True:  # main loop
     thr_gui.track_path.emit(track['path'])
     thr_gui.stats.emit(total_data())
     thr_gui.filter.emit(playlist_filter)
+    #
+    if flag.main('need_save', True):
+        db.save()
     time.sleep(1)
     if flag.main('exit'):
         log.debug('exit program, waiting threads')

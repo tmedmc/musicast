@@ -53,11 +53,13 @@ started 23.11.2026
 + change like-dislike
 + config.ini
 + tabbed interface
++ settings tab (music paths, scan mode, language)
 
 
+- language eng/rus
+- lazy scan
 - track class
 - add import date
-- web settings tab (music paths, attach database, logs, language)
 - use https
 - EXIFs
 - add more formats
@@ -65,5 +67,4 @@ started 23.11.2026
 - add uptime
 - Docker
 - auth+users
-- language eng/rus
 - rename track file
