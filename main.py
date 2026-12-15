@@ -531,9 +531,10 @@ def cast_process():
 
 ''' GLOBAL '''
 app_name = 'Musicats'
-app_version = 'v1.8'
+app_version = 'v1.9'
 app_path = os.getcwd()
 data_path = os.path.join(app_path, 'data')  # fixme for docker
+os.mkdir(data_path)
 scan_progress = 0.0
 scan_permission_error = False
 
