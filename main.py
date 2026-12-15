@@ -138,13 +138,14 @@ class GUI: # template from https://github.com/zauberzeug/nicegui/blob/main/examp
         self.track_path = Event[str]()
         self.stats = Event[str]()
         self.filter = Event[str]()
+        self.thread = threading.Thread
 
     def start(self) -> None: # Start the NiceGUI server in a separate thread
         started = threading.Event()
         app.on_startup(started.set)
-        thread = threading.Thread(target=lambda: ui.run(self.root, host=ip_local, port=int(port_web), title=app_name,
+        self.thread = threading.Thread(target=lambda: ui.run(self.root, host=ip_local, port=int(port_web), title=app_name,
                                                         reload=False, show=False, show_welcome_message=False), daemon=True)
-        thread.start()
+        self.thread.start()
         if not started.wait(timeout=3.0):  # wait for the server to start
             raise RuntimeError('NiceGUI did not start within 3 seconds.')
 
@@ -165,7 +166,7 @@ class GUI: # template from https://github.com/zauberzeug/nicegui/blob/main/examp
             log.debug('GUI go_like')
             global track
             if track['liked'] == 1:
-                ui.notify(txt.get('already liked'))
+                ui.notify(txt.get('Already liked'))
             else:
                 track['liked'] = 1
                 but_like.set_background_color('red')
@@ -175,7 +176,7 @@ class GUI: # template from https://github.com/zauberzeug/nicegui/blob/main/examp
             log.debug('GUI go_dis')
             global track
             if track['liked'] == -1:
-                ui.notify(txt.get('already disliked'))
+                ui.notify(txt.get('Already disliked'))
             else:
                 track['liked'] = -1
                 but_like.set_background_color('grey')
@@ -193,7 +194,7 @@ class GUI: # template from https://github.com/zauberzeug/nicegui/blob/main/examp
             txt.select(config.get('lang'))
             config.save()
             ui.navigate.reload()
-            tabs.set_value('sets')
+            ui.notify(txt.get('Settings applied and saved'))
 
         def go_tags():  # load tags from form to var
             global track
@@ -233,9 +234,9 @@ class GUI: # template from https://github.com/zauberzeug/nicegui/blob/main/examp
         def go_filter_note():
             tmp = apply_filter(playlist_filter)
             if tmp == [-1]:
-                web_filter_note.set_text(f'{txt.get('filtered')}: 0/{db.count()} ')
+                web_filter_note.set_text(f'{txt.get('Filtered')}: 0/{db.count()} ')
             else:
-                web_filter_note.set_text(f'{txt.get('filtered')}: {len(tmp)}/{db.count()} ')
+                web_filter_note.set_text(f'{txt.get('Filtered')}: {len(tmp)}/{db.count()} ')
 
         def go_filter():
             global playlist_filter
@@ -264,7 +265,7 @@ class GUI: # template from https://github.com/zauberzeug/nicegui/blob/main/examp
         with ui.tab_panels(tabs, value=tab_play).classes('w-full'):
             # tab playlist
             with ui.tab_panel(tab_play):
-                ui.label(txt.get('playlist, filter, history'))
+                ui.label(txt.get('Playlist'))
                 web_filter = ui.select(options=['', 'no-dis', 'no-play-skip', 'no-skip'], value=playlist_filter,
                                        with_input=True, new_value_mode='add-unique', on_change=go_filter).classes('w-full').props('outlined clearable')
                 web_filter_note = ui.label('')
@@ -272,13 +273,13 @@ class GUI: # template from https://github.com/zauberzeug/nicegui/blob/main/examp
 
             # tab edit
             with ui.tab_panel(tab_edit):
-                ui.label(txt.get('edit tags, name and counts'))
+                ui.label(txt.get('Edit'))
                 edit_tags = ui.select(options=all_tags, value=str2list(track['tags']), with_input=True, on_change=go_tags,
                                       new_value_mode='add-unique', multiple=True).classes('w-full').props('use-chips outlined')
 
             # tab settings
             with ui.tab_panel(tab_set):
-                ui.label(txt.get('settings'))
+                ui.label(txt.get('Settings'))
                 set_music_path = ui.input(label=txt.get('Path to music'), value=config.get('path_music', app_path)
                                           ).classes('w-full').props('outlined')
                 set_scan_mode = ui.select(label=txt.get('Scan mode'), options=['stop', 'once', 'scan'], value=config.get('scan_mode', 'scan')
@@ -289,7 +290,7 @@ class GUI: # template from https://github.com/zauberzeug/nicegui/blob/main/examp
 
             # tab info
             with ui.tab_panel(tab_info):
-                ui.label(txt.get('about'))
+                ui.label(txt.get('About'))
                 ui.label(f'{app_name} {app_version}').classes('text-h6')
                 ui.markdown('''
                 > my pet-project
@@ -487,8 +488,7 @@ def cast_process():
 app_name = 'Musicats'
 app_version = 'v1.8'
 app_path = os.getcwd()
-data_path = app_path
-
+data_path = app_path  # fixme for docker
 
 config = CatConfig(data_path)  # 'loglevel', 'path_music', 'scan_mode', 'path_data', 'lang', 'filter', 'port_cast', 'port_web'
 config.load()
@@ -552,9 +552,10 @@ while True:  # main loop
         all_tags = db.get_tags()
         config.save()
         txt.save()
+        ui.notify(txt.get('All data saved'))
     time.sleep(1)
     if flag.main('exit'):
-        log.debug('exit program, waiting threads')
+        log.info('exit program, waiting threads')
         while thr_scan.is_alive() or thr_cast.is_alive():
             time.sleep(1)
         os._exit(0)

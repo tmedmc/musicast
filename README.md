@@ -60,18 +60,27 @@ started 23.11.2026
 + fix save filter
 + fix next_track
 + extend filter 'no-play'
-+ fix edit tags, remove but save
++ fix edit tags, remove button save
++ fix lang
 
+- lazy scan (detect duplicates, hash, add_date) +scan progress
+
+
+- issue: not closed cast thread hold port
+- detect not-exists in next_track process → delete path, but only path
 - fix slow start (from scan?)
-- lazy scan
+- add statistics
 - add ports to sets
+- add restart
 - track class
+- add playlist history 3-5
+- add playlist goto
 - add import date
-- add color theme in setss
+- add color theme in setss + random
 - use https
+- convert tags/filter to lowcase
 - EXIFs
 - add more formats
-- detect duplicates and not-exists in scan process
 - add uptime
 - Docker
 - auth+users
