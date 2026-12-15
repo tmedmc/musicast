@@ -17,7 +17,7 @@ from flags import Flags
 
 class DataBase:
     def __init__(self, path: str = ''):
-        self._path = os.path.join(path, 'database.db')
+        self._path = os.path.join(path, 'data/database.db')
         self._data = []
         # TODO check base and create if not exists
 
@@ -35,7 +35,7 @@ class DataBase:
 
     def move(self,path):
         old = self._path
-        self._path = os.path.join(path, 'database.db')
+        self._path = os.path.join(path, 'data/database.db')
         os.rename(old, self._path)
 
     def count(self) -> int:
@@ -247,7 +247,7 @@ class GUI: # template from https://github.com/zauberzeug/nicegui/blob/main/examp
         ui.colors(primary='#585', secondary='#dfd')
         with ui.header(elevated=True):
             with ui.row(align_items='center').classes('w-full'):
-                ui.image('logo_s.png').props('fit=scale-down').classes('w-9 h-9')
+                ui.image('data/logo_s.png').props('fit=scale-down').classes('w-9 h-9')
                 ui.label(app_name).classes('text-h4')
                 ui.space()
                 with ui.button(icon='menu'):
@@ -488,7 +488,7 @@ def cast_process():
 app_name = 'Musicats'
 app_version = 'v1.8'
 app_path = os.getcwd()
-data_path = app_path  # fixme for docker
+data_path = os.path.join(app_path, 'data')  # fixme for docker
 
 config = CatConfig(data_path)  # 'loglevel', 'path_music', 'scan_mode', 'path_data', 'lang', 'filter', 'port_cast', 'port_web'
 config.load()

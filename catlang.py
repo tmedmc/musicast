@@ -5,7 +5,7 @@ import os
 
 class CatLang:
     def __init__(self, path: str = ''):
-        self.path = os.path.join(path, 'lang.ini') # path to config file
+        self.path = os.path.join(path, 'data/lang.ini') # path to config file
         self.words = dict() # english=russian
         self.mode = 'English'
         # check file

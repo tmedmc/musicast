@@ -7,7 +7,7 @@ class CatLogger: # CatLogger v11 from 04.12.2026
     CatLogger yet another logger
     """
     def __init__(self, path: str = '', level: int = 3, to_print: bool = True, to_file: bool = True):
-        self.path = os.path.join(path, 'log.log')
+        self.path = os.path.join(path, 'data/log.log')
         self.mode = (to_print, to_file) # (print, file)
         self.lol = level # Levels Of Logging: -1-disable, 0-none/reset/firstline, 1-err, 2-warn, 3-info, 4-debug
         # shrink log

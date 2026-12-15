@@ -6,7 +6,7 @@ import os
 
 class CatConfig:
     def __init__(self, path: str = '', title:str = ''):
-        self.path = os.path.join(path, 'config.ini') # path to config file
+        self.path = os.path.join(path, 'data/config.ini') # path to config file
         self.title = title # first line in config file
         self.config = dict() # config dictionary
         # check file
