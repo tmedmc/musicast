@@ -3,11 +3,13 @@
 Musicast is a music cast system for local network
 started 23.11.2026
 """
+import datetime
 import os, os.path
 import time
 import subprocess, threading
 import random
 import socket
+import hashlib
 from nicegui import Event, app, ui
 from catlogger import CatLogger
 from catconfig import CatConfig
@@ -17,7 +19,7 @@ from flags import Flags
 
 class DataBase:
     def __init__(self, path: str = ''):
-        self._path = os.path.join(path, 'data/database.db')
+        self._path = os.path.join(path, 'database.db')
         self._data = []
         # TODO check base and create if not exists
 
@@ -35,7 +37,7 @@ class DataBase:
 
     def move(self,path):
         old = self._path
-        self._path = os.path.join(path, 'data/database.db')
+        self._path = os.path.join(path, 'database.db')
         os.rename(old, self._path)
 
     def count(self) -> int:
@@ -46,6 +48,13 @@ class DataBase:
             if item.get(key) == val:
                 return True
         return False
+
+    def find(self, key: str, val: str) -> int:
+        l = self.count()
+        for i in range(0, l):
+            if self._data[i].get(key) == val:
+                return i
+        return -1
 
     def write(self, uid: int, keys: tuple, vals: tuple): # TESTME uid=-1 add new
         cnt = self.count()
@@ -139,6 +148,8 @@ class GUI: # template from https://github.com/zauberzeug/nicegui/blob/main/examp
         self.stats = Event[str]()
         self.filter = Event[str]()
         self.thread = threading.Thread
+        self.scan = Event[str]()
+        self.scan_error = Event[str]()
 
     def start(self) -> None: # Start the NiceGUI server in a separate thread
         started = threading.Event()
@@ -187,9 +198,17 @@ class GUI: # template from https://github.com/zauberzeug/nicegui/blob/main/examp
             flag.to_main('need_save')
 
         def go_save_settings():
+            global scan_permission_error
             log.debug('GUI go_save_settings')
-            config.set('path_music', set_music_path.value) # todo check user input
-            config.set('scan_mode', set_scan_mode.value)
+            tmp = set_music_path.value
+            if tmp != config.get('path_music'):
+                if os.path.exists(tmp):
+                    config.set('path_music', set_music_path.value)
+                    scan_permission_error = False
+                    flag.to_scan('reset')
+                    log.info(f'Path to music changed to {tmp}')
+                else:
+                    ui.notify(txt.get('Wrong path'), type='negative')
             config.set('lang', set_lang.value)
             txt.select(config.get('lang'))
             config.save()
@@ -280,12 +299,14 @@ class GUI: # template from https://github.com/zauberzeug/nicegui/blob/main/examp
             # tab settings
             with ui.tab_panel(tab_set):
                 ui.label(txt.get('Settings'))
-                set_music_path = ui.input(label=txt.get('Path to music'), value=config.get('path_music', app_path)
-                                          ).classes('w-full').props('outlined')
-                set_scan_mode = ui.select(label=txt.get('Scan mode'), options=['stop', 'once', 'scan'], value=config.get('scan_mode', 'scan')
-                                          ).classes('w-full').props('outlined')
                 set_lang = ui.select(label=txt.get('Language'), options=['English', 'Русский'], value=config.get('lang')
                                      ).classes('w-full').props('outlined')
+                set_music_path = ui.input(label=txt.get('Path to music'), value=config.get('path_music', app_path)
+                                          ).classes('w-full').props('outlined')
+                with ui.row().classes('w-full'):
+                    ui.label(txt.get('Scan music progress'))
+                    set_error = ui.label(txt.get('Permission error in some paths!')).classes('text-negative')
+                set_scan = ui.linear_progress(value=scan_progress, size='20px', show_value=False).classes('w-full')
                 ui.button(text=txt.get('Apply'), on_click=go_save_settings)
 
             # tab info
@@ -314,7 +335,9 @@ class GUI: # template from https://github.com/zauberzeug/nicegui/blob/main/examp
                     but_play = ui.button(text='0', icon='play_arrow').disable()
                     but_skip = ui.button(text='0', icon='fast_forward', on_click=go_next)
         self.filter.subscribe(web_filter.set_value)
+        self.scan.subscribe(set_scan.set_value)
         self.track_path.subscribe(lambda: go_refresh())
+        self.scan_error.subscribe(set_error.set_text)
 
 
 def get_local_ip(): # aishit from https://sky.pro/wiki/media/poluchenie-lokalnogo-ip-adresa-na-python/
@@ -405,56 +428,78 @@ def next_track() -> dict: # TODO no-allow-same-track
     log.info(f'next_track #{n}: {path}')
     return {'n': n, 'path': path, 'tags': db.read(n, 'tags'), 'playd': 0, 'liked': 0}
 
-
+# lazy scan (detect duplicates, hash, add_date) +scan progress
 def scan_process():  # scan dir process
     log.debug(f'SCAN thread start')
+    global scan_progress
     scan_list = []
-    first = (db.count() == 0) # todo slow endless scan
-    log.debug(f'SCAN first: {first} ')
-    if not first:
-        flag.to_main('next_track')
-
-    def scan_delay(delay: int = 1):
-        nonlocal first
-        if flag.scan('fast'):
-            first = True
-        if not first:
-            if flag.scan('exit'):
-                return
-            time.sleep(delay)
 
     def scan_dir(path: str):  # scan directories recursively
+        if flag.scan('reset'):
+            return
+        global scan_permission_error
         nonlocal scan_list
-        for name in os.listdir(path):
-            if os.path.isfile(os.path.join(path, name)):
-                if name.endswith('.mp3'):
-                    scan_list.append(os.path.join(path, name))
-            elif os.path.isdir(os.path.join(path, name)):
-                scan_dir(os.path.join(path, name))
+        try:
+            for name in os.listdir(path):
+                if os.path.isfile(os.path.join(path, name)):
+                    if name.endswith('.mp3'):
+                        scan_list.append(os.path.join(path, name))
+                elif os.path.isdir(os.path.join(path, name)):
+                    scan_dir(os.path.join(path, name))
+        except PermissionError as e:
+            scan_permission_error = True
+            log.info(f'SCAN Permission denied at {path}')
+
+    # aishit
+    def get_file_hash(path: str) -> str:
+        with open(path, "rb") as f:
+            return hashlib.file_digest(f, 'sha256').hexdigest()
 
     while not flag.scan('exit'):
-
-        while config.get('scan_mode') == 'stop':
-            if flag.scan('exit'):
-                return
-            time.sleep(1)
         # scan to scan_list
         scan_list = []
         scan_dir(config.get('path_music', app_path))
-        scan_delay(3)
-        #push to DB
-        for pth in scan_list:
-            scan_delay(3)
-            if not db.exists('path', pth): # TODO check hash
-                db.write(-1, ('path',), (pth,))
-        log.debug(f'SCAN process end, db count = {db.count()}')
-        if first:
-            flag.to_main('next_track')
-            first = False
+        scan_count = len(scan_list) + 1
+        if flag.scan('exit'):
+            return
         else:
-            scan_delay(3)
-        if config.get('scan_mode') == 'once':
-            config.set('scan_mode', 'stop')
+            time.sleep(1)
+        # push to DB
+        scan_progress = 0.0
+        i = 0  # item
+        ch = False  # changes
+        for f_path in scan_list:
+            scan_progress = i / scan_count
+            if flag.scan('reset'):
+                continue
+            f_hash = get_file_hash(f_path)
+            if db.exists('hash', f_hash):
+                uid = db.find('hash', f_hash)
+                if not os.path.exists(db.read(uid, 'path')):  # if path in db not exists
+                    db.write(uid, ('path',), (f_path,))  # refresh path to exists
+                    ch = True
+            else:  # hash not exists
+                if db.exists('path', f_path):
+                    uid = db.find('path', f_path)
+                    db.write(uid, ('hash',), (f_hash,))  # refresh hash to exists path
+                    ch = True
+                else:
+                    f_date = datetime.datetime.now()
+                    db.write(-1, ('path', 'hash', 'add_date'), (f_path, f_hash, f_date))  # new item
+                    ch = True
+            if flag.scan('exit'):
+                return
+            else:
+                if ch:
+                    flag.to_main('need_save')
+                ch = False
+                i += 1
+                time.sleep(1)
+        scan_progress = 1.0
+        if flag.scan('reset', True):
+            log.debug('SCAN was reset')
+        else:
+            log.debug(f'SCAN iteration done, db count = {db.count()}')
         time.sleep(1)
 
 
@@ -484,11 +529,13 @@ def cast_process():
         except Exception as e:
             log.warning(f'CAST error on create subprocess {e}')
 
-# GLOBAL
+''' GLOBAL '''
 app_name = 'Musicats'
 app_version = 'v1.8'
 app_path = os.getcwd()
 data_path = os.path.join(app_path, 'data')  # fixme for docker
+scan_progress = 0.0
+scan_permission_error = False
 
 config = CatConfig(data_path)  # 'loglevel', 'path_music', 'scan_mode', 'path_data', 'lang', 'filter', 'port_cast', 'port_web'
 config.load()
@@ -499,6 +546,7 @@ txt.select(config.get('lang', 'English'))
 db = DataBase(data_path)
 track = {'n': 0, 'path': '', 'tags': '', 'playd': 0, 'liked': 0}
 flag = Flags()
+flag.to_main('next_track')
 playlist_filter = config.get('filter', '')
 ip_local = get_local_ip()
 port_cast = config.get('port_cast', '8901')
@@ -506,7 +554,7 @@ port_web = config.get('port_web', '8080')
 url_cast = f'http://{ip_local}:{port_cast}'
 url_web = f'http://{ip_local}:{port_web}'
 
-# BEGIN
+''' BEGIN '''
 log.info(f'{app_name} started cast on {url_cast}, web interface on {url_web}')
 db.load()
 all_tags = db.get_tags()
@@ -524,35 +572,48 @@ thr_gui.start()
 while True:  # main loop
 
     if flag.main('next_track'):  # select next track
+        ch = False  # changes
         # add playd
         match track['playd']:
             case 1:
                 db.inc(track['n'], 'play')
+                ch = True
             case -1:
                 db.inc(track['n'], 'skip')
+                ch = True
         # add liked
         match track['liked']:
             case 1:
                 db.inc(track['n'], 'like')
+                ch = True
             case -1:
                 db.inc(track['n'], 'dis')
+                ch = True
         #
-        db.save()  # save db
+        if ch:
+            db.save()  # save db if changes
         track = next_track()
         flag.to_gui('refresh')
-        flag.main('next_track', True)  # reset flag
+        if track['path'] != '':  # reset flag if path founded
+            flag.main('next_track', True)
+        else:
+            time.sleep(1)
 
     # emits to GUI thread
     thr_gui.track_path.emit(track['path'])
     thr_gui.stats.emit(total_data())
     thr_gui.filter.emit(playlist_filter)
+    thr_gui.scan.emit(scan_progress)
+    if scan_permission_error:
+        thr_gui.scan_error.emit(txt.get('Permission error in some paths!'))
+    else:
+        thr_gui.scan_error.emit('')
     #
     if flag.main('need_save', True):
         db.save()
         all_tags = db.get_tags()
         config.save()
         txt.save()
-        ui.notify(txt.get('All data saved'))
     time.sleep(1)
     if flag.main('exit'):
         log.info('exit program, waiting threads')
