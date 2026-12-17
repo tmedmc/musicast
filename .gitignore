@@ -1,0 +1,8 @@
+music/
+tmp/
+*.log
+*.txt
+*.mp3
+*.odg
+*.db
+*.ini

@@ -574,25 +574,25 @@ thr_gui.start()
 while True:  # main loop
 
     if flag.main('next_track'):  # select next track
-        ch = False  # changes
+        c = False  # changes
         # add playd
         match track['playd']:
             case 1:
                 db.inc(track['n'], 'play')
-                ch = True
+                c = True
             case -1:
                 db.inc(track['n'], 'skip')
-                ch = True
+                c = True
         # add liked
         match track['liked']:
             case 1:
                 db.inc(track['n'], 'like')
-                ch = True
+                c = True
             case -1:
                 db.inc(track['n'], 'dis')
-                ch = True
+                c = True
         #
-        if ch:
+        if c:
             db.save()  # save db if changes
         track = next_track()
         flag.to_gui('refresh')
