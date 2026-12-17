@@ -1,0 +1,12 @@
+services:
+  musicast:
+    build: .
+    container_name: musicast
+    environment:
+      - TZ=Asia/Yekaterinburg
+    ports:
+      - '8080:8080'
+      - '8901:8901'
+    volumes:
+      - /home/uzero/PycharmProjects/Musicast/music:/musicast/music:ro
+      - /home/uzero/PycharmProjects/Musicast/data:/musicast/data

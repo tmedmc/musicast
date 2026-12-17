@@ -116,7 +116,7 @@ class DataBase:
         else:
             return False
 
-    def load(self) -> bool: # load db from file
+    def load(self) -> bool:  # load db from file
         if os.path.isfile(self._path):
             with open(self._path, 'r') as f:
                 cnt = 0
@@ -201,9 +201,9 @@ class GUI: # template from https://github.com/zauberzeug/nicegui/blob/main/examp
             global scan_permission_error
             log.debug('GUI go_save_settings')
             tmp = set_music_path.value
-            if tmp != config.get('path_music'):
+            if tmp != config.get('music_path'):
                 if os.path.exists(tmp):
-                    config.set('path_music', set_music_path.value)
+                    config.set('music_path', set_music_path.value)
                     scan_permission_error = False
                     flag.to_scan('reset')
                     log.info(f'Path to music changed to {tmp}')
@@ -215,7 +215,7 @@ class GUI: # template from https://github.com/zauberzeug/nicegui/blob/main/examp
             ui.navigate.reload()
             ui.notify(txt.get('Settings applied and saved'))
 
-        def go_tags():  # load tags from form to var
+        def go_save_tags():  # load tags from form to var
             global track
             track['tags'] = list2str(edit_tags.value)
 
@@ -293,7 +293,7 @@ class GUI: # template from https://github.com/zauberzeug/nicegui/blob/main/examp
             # tab edit
             with ui.tab_panel(tab_edit):
                 ui.label(txt.get('Edit'))
-                edit_tags = ui.select(options=all_tags, value=str2list(track['tags']), with_input=True, on_change=go_tags,
+                edit_tags = ui.select(options=all_tags, value=str2list(track['tags']), with_input=True, on_change=go_save_tags,
                                       new_value_mode='add-unique', multiple=True).classes('w-full').props('use-chips outlined')
 
             # tab settings
@@ -301,7 +301,7 @@ class GUI: # template from https://github.com/zauberzeug/nicegui/blob/main/examp
                 ui.label(txt.get('Settings'))
                 set_lang = ui.select(label=txt.get('Language'), options=['English', 'Русский'], value=config.get('lang')
                                      ).classes('w-full').props('outlined')
-                set_music_path = ui.input(label=txt.get('Path to music'), value=config.get('path_music', app_path)
+                set_music_path = ui.input(label=txt.get('Path to music'), value=config.get('music_path', app_path)
                                           ).classes('w-full').props('outlined')
                 with ui.row().classes('w-full'):
                     ui.label(txt.get('Scan music progress'))
@@ -456,9 +456,9 @@ def scan_process():  # scan dir process
             return hashlib.file_digest(f, 'sha256').hexdigest()
 
     while not flag.scan('exit'):
-        # scan to scan_list
+        # scan paths to scan_list: list
         scan_list = []
-        scan_dir(config.get('path_music', app_path))
+        scan_dir(config.get('music_path', app_path))
         scan_count = len(scan_list) + 1
         if flag.scan('exit'):
             return
@@ -469,7 +469,6 @@ def scan_process():  # scan dir process
         i = 0  # item
         ch = False  # changes
         for f_path in scan_list:
-            scan_progress = i / scan_count
             if flag.scan('reset'):
                 continue
             f_hash = get_file_hash(f_path)
@@ -482,11 +481,10 @@ def scan_process():  # scan dir process
                 if db.exists('path', f_path):
                     uid = db.find('path', f_path)
                     db.write(uid, ('hash',), (f_hash,))  # refresh hash to exists path
-                    ch = True
                 else:
                     f_date = datetime.datetime.now()
                     db.write(-1, ('path', 'hash', 'add_date'), (f_path, f_hash, f_date))  # new item
-                    ch = True
+                ch = True
             if flag.scan('exit'):
                 return
             else:
@@ -494,6 +492,7 @@ def scan_process():  # scan dir process
                     flag.to_main('need_save')
                 ch = False
                 i += 1
+                scan_progress = i / scan_count
                 time.sleep(1)
         scan_progress = 1.0
         if flag.scan('reset', True):
@@ -533,12 +532,12 @@ def cast_process():
 app_name = 'Musicats'
 app_version = 'v1.9'
 app_path = os.getcwd()
-data_path = os.path.join(app_path, 'data')  # fixme for docker
-os.mkdir(data_path)
+data_path = os.path.join(app_path, 'data')  # FIXME for docker
+# TESTME os.mkdir(data_path)
 scan_progress = 0.0
 scan_permission_error = False
 
-config = CatConfig(data_path)  # 'loglevel', 'path_music', 'scan_mode', 'path_data', 'lang', 'filter', 'port_cast', 'port_web'
+config = CatConfig(data_path)  # 'loglevel', 'music_path', 'lang', 'filter', 'port_cast', 'port_web'
 config.load()
 log = CatLogger(path=data_path, level=int(config.get('loglevel', '3')))
 txt = CatLang(data_path)
@@ -549,7 +548,7 @@ track = {'n': 0, 'path': '', 'tags': '', 'playd': 0, 'liked': 0}
 flag = Flags()
 flag.to_main('next_track')
 playlist_filter = config.get('filter', '')
-ip_local = get_local_ip()
+ip_local = "0.0.0.0"  # get_local_ip()
 port_cast = config.get('port_cast', '8901')
 port_web = config.get('port_web', '8080')
 url_cast = f'http://{ip_local}:{port_cast}'
@@ -557,8 +556,10 @@ url_web = f'http://{ip_local}:{port_web}'
 
 ''' BEGIN '''
 log.info(f'{app_name} started cast on {url_cast}, web interface on {url_web}')
-db.load()
-all_tags = db.get_tags()
+if db.load():
+    all_tags = db.get_tags()
+else:
+    all_tags = []
 log.debug(f'all_tags: {all_tags}')
 
 thr_scan = threading.Thread(target=scan_process)
@@ -604,14 +605,17 @@ while True:  # main loop
     thr_gui.track_path.emit(track['path'])
     thr_gui.stats.emit(total_data())
     thr_gui.filter.emit(playlist_filter)
-    thr_gui.scan.emit(scan_progress)
+    thr_gui.scan.emit(str(scan_progress))
     if scan_permission_error:
         thr_gui.scan_error.emit(txt.get('Permission error in some paths!'))
     else:
         thr_gui.scan_error.emit('')
     #
     if flag.main('need_save', True):
-        db.save()
+        if db.save():
+            log.info('database saved to file')
+        else:
+            log.error('error save database to file')
         all_tags = db.get_tags()
         config.save()
         txt.save()

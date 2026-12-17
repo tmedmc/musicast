@@ -1,0 +1,12 @@
+tmp/
+music/
+__pycache__
+.idea
+.git
+data/config.ini
+data/database.ini
+data/log.log
+.gitignore
+.venv
+*.md
+*.log
