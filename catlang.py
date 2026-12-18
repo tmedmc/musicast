@@ -25,7 +25,7 @@ class CatLang:
             return word
         else:
             tmp = self.words.get(word, '')
-            if tmp == '':
+            if tmp in ['', '?']:
                 self.words[word] = '?'
                 return word
             else:

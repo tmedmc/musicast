@@ -10,3 +10,4 @@ services:
     volumes:
       - /home/uzero/PycharmProjects/Musicast/music:/musicast/music:ro
       - /home/uzero/PycharmProjects/Musicast/data:/musicast/data
+      - ./py:/musicast/py

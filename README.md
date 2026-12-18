@@ -67,11 +67,12 @@ started 23.11.2026
 ### [released v1.9] on 15.12.2026
  
 + add docker
-
++ add colors select
++ fix tags
++ 
 
 - extend filter with multiplie and "!"
-- add color theme in setss + random
-
+- add scan endless mode toggle
 - add ports to sets
 - issue: not closed cast thread hold port
 - detect not-exists in next_track process → delete path, but only path

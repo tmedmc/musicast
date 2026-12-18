@@ -197,6 +197,33 @@ class GUI: # template from https://github.com/zauberzeug/nicegui/blob/main/examp
             log.debug('GUI go_save')
             flag.to_main('need_save')
 
+        def go_color():
+            #585#dfd:basic #494be9: green, 84ebad: uv, e73ecc: ora, 778fc6: pillar
+            col_name = set_col.value
+            match col_name:
+                case 'basic':
+                    pri = f'#{colcode[0].split('-')[0]}'
+                    sec = f'#{colcode[0].split('-')[1]}'
+                    config.set('colors', str(0))
+                case 'uv':
+                    pri = f'#{colcode[1].split('-')[0]}'
+                    sec = f'#{colcode[1].split('-')[1]}'
+                    config.set('colors', str(1))
+                case 'ora':
+                    pri = f'#{colcode[2].split('-')[0]}'
+                    sec = f'#{colcode[2].split('-')[1]}'
+                    config.set('colors', str(2))
+                case 'grin':
+                    pri = f'#{colcode[3].split('-')[0]}'
+                    sec = f'#{colcode[3].split('-')[1]}'
+                    config.set('colors', str(3))
+                case 'pillar':
+                    pri = f'#{colcode[4].split('-')[0]}'
+                    sec = f'#{colcode[4].split('-')[1]}'
+                    config.set('colors', str(4))
+            ui.colors(primary=pri, secondary=sec)
+
+
         def go_save_settings():
             global scan_permission_error
             log.debug('GUI go_save_settings')
@@ -211,6 +238,7 @@ class GUI: # template from https://github.com/zauberzeug/nicegui/blob/main/examp
                     ui.notify(txt.get('Wrong path'), type='negative')
             config.set('lang', set_lang.value)
             txt.select(config.get('lang'))
+            go_color()
             config.save()
             ui.navigate.reload()
             ui.notify(txt.get('Settings applied and saved'))
@@ -263,7 +291,8 @@ class GUI: # template from https://github.com/zauberzeug/nicegui/blob/main/examp
             config.set('filter', playlist_filter)
             go_filter_note()
 
-        ui.colors(primary='#585', secondary='#dfd')
+
+        ui.colors(primary='#'+colcode[int(config.get('colors'))].split('-')[0], secondary='#'+colcode[int(config.get('colors'))].split('-')[1]) #585 #dfd
         with ui.header(elevated=True):
             with ui.row(align_items='center').classes('w-full'):
                 ui.image('data/logo_s.png').props('fit=scale-down').classes('w-9 h-9')
@@ -281,7 +310,7 @@ class GUI: # template from https://github.com/zauberzeug/nicegui/blob/main/examp
             tab_set = ui.tab(txt.get('Settings'))
             tab_info = ui.tab(txt.get('Info'))
 
-        with ui.tab_panels(tabs, value=tab_play).classes('w-full'):
+        with (ui.tab_panels(tabs, value=tab_set).classes('w-full')):
             # tab playlist
             with ui.tab_panel(tab_play):
                 ui.label(txt.get('Playlist'))
@@ -299,14 +328,17 @@ class GUI: # template from https://github.com/zauberzeug/nicegui/blob/main/examp
             # tab settings
             with ui.tab_panel(tab_set):
                 ui.label(txt.get('Settings'))
-                set_lang = ui.select(label=txt.get('Language'), options=['English', 'Русский'], value=config.get('lang')
-                                     ).classes('w-full').props('outlined')
                 set_music_path = ui.input(label=txt.get('Path to music'), value=config.get('music_path', app_path)
                                           ).classes('w-full').props('outlined')
                 with ui.row().classes('w-full'):
                     ui.label(txt.get('Scan music progress'))
                     set_error = ui.label(txt.get('Permission error in some paths!')).classes('text-negative')
                 set_scan = ui.linear_progress(value=scan_progress, size='20px', show_value=False).classes('w-full')
+                set_lang = ui.select(label=txt.get('Language'), options=['English', 'Русский'], value=config.get('lang')
+                                     ).classes('w-full').props('outlined')
+                #set_col = ui.input(label=txt.get('Colors'), value=config.get('col1')[1:]+config.get('col2')[1:]).classes('w-full').props('outlined')
+                set_col = ui.select(label=txt.get('Colors'), options=colors, value=colors[int(config.get('colors'))]
+                                    ).classes('w-full').props('outlined')
                 ui.button(text=txt.get('Apply'), on_click=go_save_settings)
 
             # tab info
@@ -323,8 +355,8 @@ class GUI: # template from https://github.com/zauberzeug/nicegui/blob/main/examp
                 > started 23.11.2026
                 ''')
 
-        with ui.footer(fixed=True, elevated=True).classes('bg-green-100'):
-            web_display = ui.button('').classes('p-3 w-full text-h6').props('').disable()
+        with ui.footer(fixed=True, elevated=True).classes('bg-secondary'):
+            web_display = ui.button('...').classes('p-3 w-full text-h6').props('')#.disable()
             web_path = ui.label('').classes('text-gray-500')
             with ui.row().classes('w-full'):
                 with ui.button_group().props(''):
@@ -545,6 +577,9 @@ txt.load()
 txt.select(config.get('lang', 'English'))
 db = DataBase(data_path)
 track = {'n': 0, 'path': '', 'tags': '', 'playd': 0, 'liked': 0}
+colors = ['basic', 'uv', 'ora', 'grin', 'pillar']
+colcode = ['585-dfd', '84e-bad', 'e73-ecc', '494-be9', '778-fc6']
+config.get('colors', '0')
 flag = Flags()
 flag.to_main('next_track')
 playlist_filter = config.get('filter', '')
@@ -591,6 +626,8 @@ while True:  # main loop
             case -1:
                 db.inc(track['n'], 'dis')
                 c = True
+        # add tags
+        db.write(track['n'], ('tags',), (track['tags'],))
         #
         if c:
             db.save()  # save db if changes

@@ -1,5 +1,6 @@
 music/
 tmp/
+py/
 *.log
 *.txt
 *.mp3
