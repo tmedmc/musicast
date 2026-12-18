@@ -490,7 +490,7 @@ def scan_process():  # scan dir process
     while not flag.scan('exit'):
         # scan paths to scan_list: list
         scan_list = []
-        scan_dir(config.get('music_path', app_path))
+        scan_dir(config.get('music_path', os.path.join(app_path, 'music')))
         scan_count = len(scan_list) + 1
         if flag.scan('exit'):
             return

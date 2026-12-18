@@ -5,7 +5,7 @@ services:
     environment:
       - TZ=Asia/Yekaterinburg
     ports:
-      - '8080:8080'
+      - '8080:80'
       - '8901:8901'
     volumes:
       - /music:/musicast/music:ro

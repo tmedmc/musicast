@@ -2,6 +2,25 @@
 ## Musicast is a music cast system with web interface for local network
 started 23.11.2026
 
+
+``` yaml 
+services:
+  musicast:
+    image: tmedmc/musicast:v1.9
+    container_name: musicast
+    restart: unless-stopped
+    environment:
+      - TZ=Asia/Yekaterinburg
+    ports:
+      - '8080:8080'
+      - '8901:8901'
+    volumes:
+      - /music:/musicast/music:ro
+      - /data:/musicast/data
+```
+
+## 
+
 + play music thru ffmpeg
 + set track queue
 ### [release v1.0] on 23.11.2026
@@ -69,6 +88,7 @@ started 23.11.2026
 + add docker
 + add colors select
 + fix tags
++ fix docker deploy
 
 
 - extend filter with multiplie and "!"
