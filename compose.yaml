@@ -1,6 +1,6 @@
 services:
   musicast:
-    build: .
+    image: musicast:v1.9
     container_name: musicast
     environment:
       - TZ=Asia/Yekaterinburg
@@ -8,6 +8,5 @@ services:
       - '8080:8080'
       - '8901:8901'
     volumes:
-      - /home/uzero/PycharmProjects/Musicast/music:/musicast/music:ro
-      - /home/uzero/PycharmProjects/Musicast/data:/musicast/data
-      - ./py:/musicast/py
+      - /music:/musicast/music:ro
+      - /data:/musicast/data

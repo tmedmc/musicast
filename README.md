@@ -69,7 +69,7 @@ started 23.11.2026
 + add docker
 + add colors select
 + fix tags
-+ 
+
 
 - extend filter with multiplie and "!"
 - add scan endless mode toggle

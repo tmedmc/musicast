@@ -295,7 +295,7 @@ class GUI: # template from https://github.com/zauberzeug/nicegui/blob/main/examp
         ui.colors(primary='#'+colcode[int(config.get('colors'))].split('-')[0], secondary='#'+colcode[int(config.get('colors'))].split('-')[1]) #585 #dfd
         with ui.header(elevated=True):
             with ui.row(align_items='center').classes('w-full'):
-                ui.image('data/logo_s.png').props('fit=scale-down').classes('w-9 h-9')
+                ui.image('src/logo_s.png').props('fit=scale-down').classes('w-9 h-9')
                 ui.label(app_name).classes('text-h4')
                 ui.space()
                 with ui.button(icon='menu'):
@@ -572,7 +572,7 @@ scan_permission_error = False
 config = CatConfig(data_path)  # 'loglevel', 'music_path', 'lang', 'filter', 'port_cast', 'port_web'
 config.load()
 log = CatLogger(path=data_path, level=int(config.get('loglevel', '3')))
-txt = CatLang(data_path)
+txt = CatLang(app_path)
 txt.load()
 txt.select(config.get('lang', 'English'))
 db = DataBase(data_path)

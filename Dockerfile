@@ -1,6 +1,6 @@
 #https://doka.guide/tools/dockerfile/
 FROM python:3.12-slim
-RUN mkdir -p /musicast/data && mkdir -p /musicast/music && mkdir -p /musicast/py
+RUN mkdir -p /musicast/data && mkdir -p /musicast/music
 WORKDIR /musicast
 COPY . /musicast
 # Установка зависимостей
@@ -12,5 +12,4 @@ EXPOSE 8080
 EXPOSE 8901
 VOLUME ["/musicast/data"]
 VOLUME ["/musicast/music"]
-VOLUME ["/musicast/py"]
-CMD ["python3", "py/main.py"]
+CMD ["python3", "main.py"]
