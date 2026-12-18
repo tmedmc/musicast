@@ -1,12 +1,14 @@
 
 # Musicast
-music cast service with web interface for local network
+Music cast service with web interface for local network
 
 ## Quick start with Docker
+on Debian-like
 ``` bash
 apt install docker.io docker-compose
 nano compose.yaml
 ```
+copy-paste this:
 ``` yaml 
 services:
   musicast:
@@ -14,15 +16,31 @@ services:
     container_name: musicast
     restart: unless-stopped
     ports:
-      - '8080:8080' 
+      - '8080:8080'
       - '8901:8901'
     volumes:
       - /music:/musicast/music:ro
       - /data:/musicast/data
 ```
+change "/music" to your music folder (also "/" work, but too slow)
+
+ctrl+s, ctrl+x
 ``` bash
 docker-compose up -d
 ```
 ## Connect to web interface
+- Open web-browser and go to "your_server_ip:8080"
 
 ## Connect to cast
+- Open music player with support for internet radio, i.e. AIMP, VLC
+- create new playlist and add URL "httр://your_server_ip:8901"
+- Enable repeat mode
+
+## QA
+Q: why music tracks quick changes and no play?    
+A: wrong paths in db after change path to music or problems with permissions
+
+## What's new
+- v1.9 - deploy in docker ,endless lazy scan music folder
+- v1.8 - new tabbed interface, config.ini
+- v1.6 - added tags and filter
