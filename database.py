@@ -29,12 +29,57 @@ class DataBase:
                 return i
         return -1
 
-    def write(self, uid: int, keys: tuple, vals: tuple): # uid=-1 and uid>=db.count -> add new
+    def filter(self, filtre: str) -> list:
+        filtre = filtre.strip()
+        if filtre == '':
+            tmp = list(range(0, self.count()))
+        else:
+            tmp = list()
+            #print(f'filter = {filtre}')
+            for word in filtre.split(' '):
+                if len(word) > 0:
+                    if word[0] == '!':
+                        word = word[1:]
+                        #print(f'exclude word = {word}')
+                        exclude = True
+                    else:
+                        exclude = False
+                    for i in range(0, self.count()):
+                        match word:
+                            case 'no-tags':
+                                if self.read(i, 'tags') in ['', '0']:
+                                    tmp.append(i)
+                            case 'no-dis':
+                                if self.read(i, 'dis') in ['', '0']:
+                                    tmp.append(i)
+                            case 'no-play-skip':
+                                if self.read(i, 'play') in ['', '0']:
+                                    if self.read(i, 'skip') in ['', '0']:
+                                        tmp.append(i)
+                            case 'no-skip':
+                                if self.read(i, 'skip') in ['', '0']:
+                                    tmp.append(i)
+                            case _:
+                                if self.read_line(i).find(word) != -1:  # if found
+                                    if exclude:
+                                        if i in tmp:
+                                            tmp.remove(i)
+                                    else:  # include mode
+                                        if i not in tmp:
+                                            tmp.append(i)
+
+        if len(tmp) == 0:  # if no one filtered, return [-1]
+            tmp = [-1]
+        else:
+            tmp.sort()
+        return tmp
+
+    def write(self, uid: int, keys: tuple, vals: tuple): # uid=-1 its no track position and skip, uid>=db.count -> add new
         cnt = self.count()
         if uid in range(0, cnt): # if exists entry
             for i in range(0, len(keys)):
                 self._data[uid][keys[i]] = str(vals[i]).strip()
-        else: # if add new
+        elif uid != -1: # if add new
             self._data.append(dict())
             for i in range(0, len(keys)-1):
                 self._data[cnt][keys[i]] = str(vals[i]).strip()
@@ -46,9 +91,9 @@ class DataBase:
         return val
 
     def read_line(self, uid: int):
-        tmp = f'#{uid}'
+        tmp = ''
         for k in self._data[uid].keys():
-            tmp += f' {k}={self._data[uid].get(k, '')}'
+            tmp += ' ' + str(self._data[uid][k])
         return tmp
 
     def inc(self, uid: int, key: str, val: int = 1):  # increment or decrement int value (default +1)

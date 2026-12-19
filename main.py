@@ -124,15 +124,15 @@ class GUI:  # template from https://github.com/zauberzeug/nicegui/blob/main/exam
             edit_tags.set_value(t)
 
         def go_filter_note():
-            tmp = apply_filter(playlist_filter)
+            tmp = db.filter(playlist_filter)
             if tmp == [-1]:
-                web_filter_note.set_text(f'{txt.get('Filtered')}: 0/{db.count()} ')
+                play_filter_note.set_text(f'{txt.get('Filtered')}: 0/{db.count()} ')
             else:
-                web_filter_note.set_text(f'{txt.get('Filtered')}: {len(tmp)}/{db.count()} ')
+                play_filter_note.set_text(f'{txt.get('Filtered')}: {len(tmp)}/{db.count()} ')
 
         def go_filter():
             global playlist_filter
-            playlist_filter = web_filter.value
+            playlist_filter = play_filter.value
             config.set('filter', playlist_filter)
             go_filter_note()
 
@@ -201,9 +201,10 @@ class GUI:  # template from https://github.com/zauberzeug/nicegui/blob/main/exam
             # tab playlist
             with ui.tab_panel(tab_play):
                 ui.label(txt.get('Playlist'))
-                web_filter = ui.select(label=txt.get('Filter'), options=['', 'no-dis', 'no-play-skip', 'no-skip'], value=playlist_filter,
+                play_filter = ui.select(label=txt.get('Filter'), options=['', 'no-tags', 'no-dis', 'no-play-skip', 'no-skip'], value=playlist_filter,
                                        with_input=True, new_value_mode='add-unique', on_change=go_filter).classes('w-full').props('outlined clearable')
-                web_filter_note = ui.label('')
+                #ui.button(txt.get('Apply'), on_click=go_filter)
+                play_filter_note = ui.label('')
                 go_filter_note()
 
             # tab edit
@@ -254,7 +255,7 @@ class GUI:  # template from https://github.com/zauberzeug/nicegui/blob/main/exam
                 with ui.button_group().props(''):
                     but_play = ui.button(text='0', icon='play_arrow').disable()
                     but_skip = ui.button(text='0', icon='fast_forward', on_click=go_next)
-        self.filter.subscribe(web_filter.set_value)
+        #self.filter.subscribe(play_filter.set_value)
         self.scan.subscribe(set_scan.set_value)
         self.track_path.subscribe(lambda: go_refresh())
         self.scan_error.subscribe(set_error.set_text)
@@ -310,36 +311,6 @@ def total_data():
     tmp += f'total played/skipped: {tp}/{ts}'
     return tmp
 
-def apply_filter(filtre: str) -> list:
-    tmp = list()
-    if filtre is None:
-        fil = ''
-    else:
-        fil = str(filtre)
-    if len(fil) > 1:
-        for i in range(0, db.count()):
-            match fil:
-                case 'no-dis':
-                    if db.read(i, 'dis') in ['', '0']:
-                        tmp.append(i)
-                case 'no-play-skip':
-                    if db.read(i, 'play') in ['', '0']:
-                        if db.read(i, 'skip') in ['', '0']:
-                            tmp.append(i)
-                case 'no-skip':
-                    if db.read(i, 'skip') in ['', '0']:
-                        tmp.append(i)
-                case _:
-                    if db.read_line(i).find(fil) != -1:
-                        tmp.append(i)
-    else:
-        tmp = []
-        for i in range(0, db.count()):
-            tmp.append(i)
-    if len(tmp) == 0:
-        tmp = [-1]
-    return tmp
-
 def create_folders(path: str):
     tmp = os.path.join(path, 'data')
     if not os.path.exists(tmp):
@@ -349,11 +320,11 @@ def create_folders(path: str):
         subprocess.run(['mkdir', '-p', tmp])
 
 def next_track(): # TODO no-allow-same-track
-    n = random.choice(apply_filter(playlist_filter))
+    n = random.choice(db.filter(playlist_filter))
     path = db.read(n, 'path')
     if path == '':
         n = 0
-    log.info(f'next_track #{n}: {path}')
+    log.info(f'next_track: #{n}: {path}')
     track.set(n, path, db.read(n, 'tags'))
     #return {'n': n, 'path': path, 'tags': db.read(n, 'tags'), 'playd': 0, 'liked': 0}
 
