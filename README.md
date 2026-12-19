@@ -12,7 +12,7 @@ copy-paste this:
 ``` yaml 
 services:
   musicast:
-    image: tmedmc/musicast:v1.9
+    image: tmedmc/musicast:v1.10
     container_name: musicast
     restart: unless-stopped
     ports:
@@ -41,6 +41,7 @@ Q: why music tracks quick changes and no play?
 A: wrong paths in db after change path to music or problems with permissions
 
 ## What's new
+- v1.10 - toggle endless scan, rework filter
 - v1.9 - deploy in docker ,endless lazy scan music folder
 - v1.8 - new tabbed interface, config.ini
 - v1.6 - added tags and filter
