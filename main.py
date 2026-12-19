@@ -14,6 +14,7 @@ from modules.catconfig import CatConfig
 from modules.catlang import CatLang
 from database import DataBase
 from modules.flags import Flags
+from track import Track
 
 
 class GUI:  # template from https://github.com/zauberzeug/nicegui/blob/main/examples/threaded_nicegui/main.py
@@ -43,9 +44,8 @@ class GUI:  # template from https://github.com/zauberzeug/nicegui/blob/main/exam
 
         def go_next():
             log.debug('GUI go_next')
-            global track
             flag.to_cast('next')
-            track['playd'] = -1
+            track.playd = -1  # mean skipped
 
         def go_exit():
             log.debug('GUI go_exit')
@@ -54,21 +54,15 @@ class GUI:  # template from https://github.com/zauberzeug/nicegui/blob/main/exam
 
         def go_like():
             log.debug('GUI go_like')
-            global track
-            if track['liked'] == 1:
-                ui.notify(txt.get('Already liked'))
-            else:
-                track['liked'] = 1
+            if track.liked != 1:
+                track.liked = 1
                 but_like.set_background_color('red')
                 but_dis.set_background_color('grey')
 
         def go_dis():
             log.debug('GUI go_dis')
-            global track
-            if track['liked'] == -1:
-                ui.notify(txt.get('Already disliked'))
-            else:
-                track['liked'] = -1
+            if track.liked != -1:
+                track.liked = -1
                 but_like.set_background_color('grey')
                 but_dis.set_background_color('red')
 
@@ -76,11 +70,12 @@ class GUI:  # template from https://github.com/zauberzeug/nicegui/blob/main/exam
             log.debug('GUI go_save')
             flag.to_main('need_save')
 
-        def go_color():
-            #585#dfd:basic #494be9: green, 84ebad: uv, e73ecc: ora, 778fc6: pillar
+        def go_set_colors():
             col_name = set_col.value
+            pri = '#585'
+            sec = '#dfd'
             match col_name:
-                case 'basic':
+                case 'basic', _:  # basic or not specifed
                     pri = f'#{colcode[0].split('-')[0]}'
                     sec = f'#{colcode[0].split('-')[1]}'
                     config.set('colors', str(0))
@@ -116,17 +111,16 @@ class GUI:  # template from https://github.com/zauberzeug/nicegui/blob/main/exam
                     ui.notify(txt.get('Wrong path'), type='negative')
             config.set('lang', set_lang.value)
             txt.select(config.get('lang'))
-            go_color()
+            go_set_colors()
             config.save()
             ui.navigate.reload()
             ui.notify(txt.get('Settings applied and saved'))
 
         def go_save_tags():  # load tags from form to var
-            global track
-            track['tags'] = list2str(edit_tags.value)
+            track.tags = list2str(edit_tags.value)
 
         def go_load_tags():  # load tags in form
-            t = str2list(track['tags'])
+            t = str2list(track.tags)
             edit_tags.set_value(t)
 
         def go_filter_note():
@@ -143,38 +137,38 @@ class GUI:  # template from https://github.com/zauberzeug/nicegui/blob/main/exam
             go_filter_note()
 
         def go_refresh():
-            t = track['path']
+            t = track.path
             web_path.set_text(t)
             t = f'{os.path.split(t)[1]}'
             t = t[:-4]  # fixme cut extension
             web_display.set_text(t)
             # set likes buttons
-            but_like.set_text(db.read(track['n'], 'like'))
-            if track['liked'] == 1:
+            but_like.set_text(db.read(track.n, 'like'))
+            if track.liked == 1:
                 but_like.set_background_color('red')
             else:
                 but_like.set_background_color('grey')
-            but_dis.set_text(db.read(track['n'], 'dis'))
-            if track['liked'] == -1:
+            but_dis.set_text(db.read(track.n, 'dis'))
+            if track.liked == -1:
                 but_dis.set_background_color('red')
             else:
                 but_dis.set_background_color('grey')
             # set plays buttns
-            but_play.set_text(db.read(track['n'], 'play'))
-            but_skip.set_text(db.read(track['n'], 'skip'))
+            but_play.set_text(db.read(track.n, 'play'))
+            but_skip.set_text(db.read(track.n, 'skip'))
             #
             go_load_tags()
             go_filter_note()
 
         def go_reset_like():
             flag.to_main('reset_like')
-            track['liked'] = 0
+            track.liked = 0
             but_like.set_background_color('grey')
             but_dis.set_background_color('grey')
 
         def go_reset_play():
             flag.to_main('reset_play')
-            track['playd'] = 0
+            track.playd = 0
 
         def go_toggle_scan():
             val = set_endless.value
@@ -203,7 +197,7 @@ class GUI:  # template from https://github.com/zauberzeug/nicegui/blob/main/exam
             tab_set = ui.tab(txt.get('Settings'))
             tab_info = ui.tab(txt.get('Info'))
 
-        with (ui.tab_panels(tabs, value=tab_set).classes('w-full')):
+        with ((ui.tab_panels(tabs, value=tab_set).classes('w-full'))):
             # tab playlist
             with ui.tab_panel(tab_play):
                 ui.label(txt.get('Playlist'))
@@ -215,7 +209,7 @@ class GUI:  # template from https://github.com/zauberzeug/nicegui/blob/main/exam
             # tab edit
             with ui.tab_panel(tab_edit):
                 ui.label(txt.get('Edit'))
-                edit_tags = ui.select(label=txt.get('Tags'), options=all_tags, value=str2list(track['tags']), with_input=True, on_change=go_save_tags,
+                edit_tags = ui.select(label=txt.get('Tags'), options=all_tags, value=str2list(track.tags), with_input=True, on_change=go_save_tags,
                                       new_value_mode='add-unique', multiple=True).classes('w-full').props('use-chips outlined')
                 with ui.row():
                     ui.button(txt.get('Reset likes'), on_click=go_reset_like)
@@ -354,13 +348,14 @@ def create_folders(path: str):
     if not os.path.exists(tmp):
         subprocess.run(['mkdir', '-p', tmp])
 
-def next_track() -> dict: # TODO no-allow-same-track
+def next_track(): # TODO no-allow-same-track
     n = random.choice(apply_filter(playlist_filter))
     path = db.read(n, 'path')
     if path == '':
         n = 0
     log.info(f'next_track #{n}: {path}')
-    return {'n': n, 'path': path, 'tags': db.read(n, 'tags'), 'playd': 0, 'liked': 0}
+    track.set(n, path, db.read(n, 'tags'))
+    #return {'n': n, 'path': path, 'tags': db.read(n, 'tags'), 'playd': 0, 'liked': 0}
 
 # lazy scan (detect duplicates, hash, add_date) +scan progress
 def scan_process():  # scan dir process
@@ -440,13 +435,12 @@ def scan_process():  # scan dir process
 
 def cast_process():
     log.debug(f'CAST thread start')
-    global track
     while not flag.cast('exit'):
-        while track['path'] == '' or flag.main('next_track'):
+        while track.path == '' or flag.main('next_track'):
             if flag.cast('exit'):
                 return
             time.sleep(1)
-        cast_path = track['path']
+        cast_path = track.path
         cmd = ['ffmpeg', '-re', '-vn', '-stream_loop', '-0', '-i', cast_path, '-c:a', 'libmp3lame', '-b:a', '128k', '-f', 'mp3', '-listen', '1', url_cast]
         log.debug(f'CAST cmd: {' '.join(cmd)}')
         try:
@@ -454,8 +448,8 @@ def cast_process():
             while sub.poll() is None and not flag.cast('next', True) and not flag.cast('exit'):
                 time.sleep(1)  # main delay while track cast
             log.debug(f'CAST play end')
-            if track['playd'] == 0:
-                track['playd'] = 1
+            if track.playd == 0:
+                track.playd = 1
             flag.to_main('next_track')
             try:
                 sub.terminate()  # change on .kill ?
@@ -480,7 +474,7 @@ txt = CatLang(app_path)
 txt.load()
 txt.select(config.get('lang', 'English'))
 db = DataBase(data_path)
-track = {'n': 0, 'path': '', 'tags': '', 'playd': 0, 'liked': 0}
+track = Track()  # track = {'n': 0, 'path': '', 'tags': '', 'playd': 0, 'liked': 0}
 colors = ['basic', 'uv', 'ora', 'grin', 'pillar']
 colcode = ['585-dfd', '84e-bad', 'e73-ecc', '494-be9', '778-fc6']
 config.get('colors', '0')
@@ -516,41 +510,39 @@ while True:  # main loop
 
     # resets
     if flag.main('reset_like', True):
-        db.write(track['n'], ('like', 'dis'), ('', ''))
+        db.write(track.n, ('like', 'dis'), ('', ''))
     if flag.main('reset_play', True):
-        db.write(track['n'], ('play', 'skip'), ('', ''))
-    # next
+        db.write(track.n, ('play', 'skip'), ('', ''))
+    # prepare to next_track process
     if flag.main('next_track'):  # select next track
         c = False  # changes
         # add playd
-        match track['playd']:
+        match track.playd:
             case 1:
-                db.inc(track['n'], 'play')
+                db.inc(track.n, 'play')
                 c = True
             case -1:
-                db.inc(track['n'], 'skip')
+                db.inc(track.n, 'skip')
                 c = True
         # add liked
-        match track['liked']:
+        match track.liked:
             case 1:
-                db.inc(track['n'], 'like')
+                db.inc(track.n, 'like')
                 c = True
             case -1:
-                db.inc(track['n'], 'dis')
+                db.inc(track.n, 'dis')
                 c = True
         # add tags
-        db.write(track['n'], ('tags',), (track['tags'],))
+        db.write(track.n, ('tags',), (track.tags,))
         #
         if c:
             db.save()  # save db if changes
-        track = next_track()
+        next_track()  # switch to next track
         flag.to_gui('refresh')
-        if track['path'] != '':  # reset flag if path founded
+        if track.path != '':  # reset flag if path founded
             flag.main('next_track', True)
-        else:
-            time.sleep(1)
     # emits to GUI thread
-    thr_gui.track_path.emit(track['path'])
+    thr_gui.track_path.emit(track.path)
     thr_gui.stats.emit(total_data())
     thr_gui.filter.emit(playlist_filter)
     thr_gui.scan.emit(str(scan_progress))
@@ -561,7 +553,7 @@ while True:  # main loop
     #
     if flag.main('need_save', True):
         if db.save():
-            log.info('database saved to file')
+            log.debug('database saved to file')
         else:
             log.error('error save database to file')
         all_tags = db.get_tags()

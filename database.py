@@ -10,22 +10,8 @@ class DataBase:
         self._data = []
         # TODO check base and create if not exists
 
-    def get_path(self):
-        return self._path
-
-    def set_path(self, path: str) -> bool:  # set new database path
-        #check valid
-        if os.path.exists(os.path.split(path)[0]):
-            #set
-            self._path = path
-            return True
-        else:
-            return False
-
-    def move(self,path):
-        old = self._path
-        self._path = os.path.join(path, 'database.db')
-        os.rename(old, self._path)
+    def __str__(self):
+        return f'#{self.count()} {self._data[self.count()-1]}'
 
     def count(self) -> int:
         return len(self._data)
@@ -43,15 +29,15 @@ class DataBase:
                 return i
         return -1
 
-    def write(self, uid: int, keys: tuple, vals: tuple): # uid=-1 add new
+    def write(self, uid: int, keys: tuple, vals: tuple): # uid=-1 and uid>=db.count -> add new
         cnt = self.count()
         if uid in range(0, cnt): # if exists entry
             for i in range(0, len(keys)):
-                self._data[uid][keys[i]] = vals[i]
+                self._data[uid][keys[i]] = str(vals[i]).strip()
         else: # if add new
             self._data.append(dict())
-            for i in range(0, len(keys)):
-                self._data[cnt][keys[i]] = vals[i]
+            for i in range(0, len(keys)-1):
+                self._data[cnt][keys[i]] = str(vals[i]).strip()
 
     def read(self, uid: int, key: str) -> str:
         val = ''
@@ -110,7 +96,7 @@ class DataBase:
                 self._data = []
                 raw = f.readline()
                 raw = raw.strip()
-                while raw != '':
+                while len(raw) > 3:
                     raw = raw.split(';')
                     self._data.append(dict())
                     for kw in raw:
