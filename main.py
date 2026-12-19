@@ -1,143 +1,22 @@
 #!/usr/bin/env python3
 """
 Musicast is a music cast system for local network
-started 23.11.2026
 """
-import datetime
+import time, datetime
 import os, os.path
-import time
 import subprocess, threading
 import random
 import socket
 import hashlib
 from nicegui import Event, app, ui
-from catlogger import CatLogger
-from catconfig import CatConfig
-from catlang import CatLang
-from flags import Flags
+from modules.catlogger import CatLogger
+from modules.catconfig import CatConfig
+from modules.catlang import CatLang
+from database import DataBase
+from modules.flags import Flags
 
 
-class DataBase:
-    def __init__(self, path: str = ''):
-        self._path = os.path.join(path, 'database.db')
-        self._data = []
-        # TODO check base and create if not exists
-
-    def get_path(self):
-        return self._path
-
-    def set_path(self, path: str) -> bool:  # set new database path
-        #check valid
-        if os.path.exists(os.path.split(path)[0]):
-            #set
-            self._path = path
-            return True
-        else:
-            return False
-
-    def move(self,path):
-        old = self._path
-        self._path = os.path.join(path, 'database.db')
-        os.rename(old, self._path)
-
-    def count(self) -> int:
-        return len(self._data)
-
-    def exists(self, key: str, val: str) -> bool:
-        for item in self._data:
-            if item.get(key) == val:
-                return True
-        return False
-
-    def find(self, key: str, val: str) -> int:
-        l = self.count()
-        for i in range(0, l):
-            if self._data[i].get(key) == val:
-                return i
-        return -1
-
-    def write(self, uid: int, keys: tuple, vals: tuple): # TESTME uid=-1 add new
-        cnt = self.count()
-        if uid in range(0, cnt): # if exists entry
-            for i in range(0, len(keys)):
-                self._data[uid][keys[i]] = vals[i]
-        else: # if add new
-            self._data.append(dict())
-            for i in range(0, len(keys)):
-                self._data[cnt][keys[i]] = vals[i]
-
-    def read(self, uid: int, key: str) -> str:
-        val = ''
-        if uid in range(0, self.count()):
-            val = self._data[uid].get(key, '')
-        return val
-
-    def read_line(self, uid: int):
-        tmp = f'#{uid}'
-        for k in self._data[uid].keys():
-            tmp += f' {k}={self._data[uid].get(k, '')}'
-        return tmp
-
-    def inc(self, uid: int, key: str, val: int = 1):  # increment or decrement int value (default +1)
-        d = self._data[uid].get(key, '')
-        if d != '':
-            d = int(d)
-        else:
-            d = 0
-        self._data[uid][key] = d + val
-
-    def get_key(self, key: str) -> list:  # get list of values from db where key=key
-        l1 = []
-        for i in self._data:
-            if i.get(key):
-                l1.append(i[key])
-        return l1
-
-    def get_tags(self) -> list:  # get all tags from db
-        tgs = list()
-        for i in self._data:
-            if i.get('tags'):
-                for j in i['tags'].split(' '):
-                    if j not in tgs:
-                        tgs.append(j)
-        tgs.sort()
-        return tgs
-
-    def save(self) -> bool:  # save db to file
-        if self.count() > 0 and self._path != '':
-            with open(self._path, 'w') as f:
-                for i in self._data:
-                    raw = ''
-                    for k in i.keys():
-                        raw = raw + str(k) + '=' + str(i[k]) + ';'
-                    raw = raw[:-1] + '\n'
-                    f.writelines(raw)
-                return True
-        else:
-            return False
-
-    def load(self) -> bool:  # load db from file
-        if os.path.isfile(self._path):
-            with open(self._path, 'r') as f:
-                cnt = 0
-                self._data = []
-                raw = f.readline()
-                raw = raw.strip()
-                while raw != '':
-                    raw = raw.split(';')
-                    self._data.append(dict())
-                    for kw in raw:
-                        if len(kw) > 1:
-                            self._data[cnt][kw.split('=')[0]] = kw.split('=')[1]
-                    cnt += 1
-                    raw = f.readline()
-                    raw = raw.strip()
-                return True
-        else:
-            return False
-
-
-class GUI: # template from https://github.com/zauberzeug/nicegui/blob/main/examples/threaded_nicegui/main.py
+class GUI:  # template from https://github.com/zauberzeug/nicegui/blob/main/examples/threaded_nicegui/main.py
     """
     Encapsulates NiceGUI in a separate thread with Event-based communication.
     This pattern is useful for any scenario where the main thread needs to remain available for other work.
@@ -223,7 +102,6 @@ class GUI: # template from https://github.com/zauberzeug/nicegui/blob/main/examp
                     config.set('colors', str(4))
             ui.colors(primary=pri, secondary=sec)
 
-
         def go_save_settings():
             global scan_permission_error
             log.debug('GUI go_save_settings')
@@ -251,33 +129,6 @@ class GUI: # template from https://github.com/zauberzeug/nicegui/blob/main/examp
             t = str2list(track['tags'])
             edit_tags.set_value(t)
 
-        def go_refresh():
-            t = track['path']
-            web_path.set_text(t)
-            t = f'{os.path.split(t)[1]}'
-            t = t[:-4]  # fixme cut extension
-            #t = f'{track['n']}. {t}'
-            web_display.set_text(t)
-            # set likes
-            but_like.set_text(db.read(track['n'], 'like'))
-            if track['liked'] == 1:
-                but_like.set_background_color('red')
-            else:
-                but_like.set_background_color('grey')
-            but_dis.set_text(db.read(track['n'], 'dis'))
-            if track['liked'] == -1:
-                but_dis.set_background_color('red')
-            else:
-                but_dis.set_background_color('grey')
-            # set plays
-            but_play.set_text(db.read(track['n'], 'play'))
-            but_skip.set_text(db.read(track['n'], 'skip'))
-            #
-            #if flag.gui('refresh', True):
-            go_load_tags()
-            #todo card_area.set_text
-            #tabdb_stats.set_text(self.stats)
-
         def go_filter_note():
             tmp = apply_filter(playlist_filter)
             if tmp == [-1]:
@@ -291,6 +142,48 @@ class GUI: # template from https://github.com/zauberzeug/nicegui/blob/main/examp
             config.set('filter', playlist_filter)
             go_filter_note()
 
+        def go_refresh():
+            t = track['path']
+            web_path.set_text(t)
+            t = f'{os.path.split(t)[1]}'
+            t = t[:-4]  # fixme cut extension
+            web_display.set_text(t)
+            # set likes buttons
+            but_like.set_text(db.read(track['n'], 'like'))
+            if track['liked'] == 1:
+                but_like.set_background_color('red')
+            else:
+                but_like.set_background_color('grey')
+            but_dis.set_text(db.read(track['n'], 'dis'))
+            if track['liked'] == -1:
+                but_dis.set_background_color('red')
+            else:
+                but_dis.set_background_color('grey')
+            # set plays buttns
+            but_play.set_text(db.read(track['n'], 'play'))
+            but_skip.set_text(db.read(track['n'], 'skip'))
+            #
+            go_load_tags()
+            go_filter_note()
+
+        def go_reset_like():
+            flag.to_main('reset_like')
+            track['liked'] = 0
+            but_like.set_background_color('grey')
+            but_dis.set_background_color('grey')
+
+        def go_reset_play():
+            flag.to_main('reset_play')
+            track['playd'] = 0
+
+        def go_toggle_scan():
+            val = set_endless.value
+            if val:
+                flag.to_scan('repeat')  # set flag
+                config.set('endless', '1')
+            else:
+                flag.scan('repeat', True)  # reset flag
+                config.set('endless', '0')
 
         ui.colors(primary='#'+colcode[int(config.get('colors'))].split('-')[0], secondary='#'+colcode[int(config.get('colors'))].split('-')[1]) #585 #dfd
         with ui.header(elevated=True):
@@ -314,7 +207,7 @@ class GUI: # template from https://github.com/zauberzeug/nicegui/blob/main/examp
             # tab playlist
             with ui.tab_panel(tab_play):
                 ui.label(txt.get('Playlist'))
-                web_filter = ui.select(options=['', 'no-dis', 'no-play-skip', 'no-skip'], value=playlist_filter,
+                web_filter = ui.select(label=txt.get('Filter'), options=['', 'no-dis', 'no-play-skip', 'no-skip'], value=playlist_filter,
                                        with_input=True, new_value_mode='add-unique', on_change=go_filter).classes('w-full').props('outlined clearable')
                 web_filter_note = ui.label('')
                 go_filter_note()
@@ -322,8 +215,11 @@ class GUI: # template from https://github.com/zauberzeug/nicegui/blob/main/examp
             # tab edit
             with ui.tab_panel(tab_edit):
                 ui.label(txt.get('Edit'))
-                edit_tags = ui.select(options=all_tags, value=str2list(track['tags']), with_input=True, on_change=go_save_tags,
+                edit_tags = ui.select(label=txt.get('Tags'), options=all_tags, value=str2list(track['tags']), with_input=True, on_change=go_save_tags,
                                       new_value_mode='add-unique', multiple=True).classes('w-full').props('use-chips outlined')
+                with ui.row():
+                    ui.button(txt.get('Reset likes'), on_click=go_reset_like)
+                    ui.button(txt.get('Reset play count'), on_click=go_reset_play)
 
             # tab settings
             with ui.tab_panel(tab_set):
@@ -334,9 +230,9 @@ class GUI: # template from https://github.com/zauberzeug/nicegui/blob/main/examp
                     ui.label(txt.get('Scan music progress'))
                     set_error = ui.label(txt.get('Permission error in some paths!')).classes('text-negative')
                 set_scan = ui.linear_progress(value=scan_progress, size='20px', show_value=False).classes('w-full')
+                set_endless = ui.switch(txt.get('Repeat scan'), value=flag.scan('endless'), on_change=go_toggle_scan)
                 set_lang = ui.select(label=txt.get('Language'), options=['English', 'Русский'], value=config.get('lang')
                                      ).classes('w-full').props('outlined')
-                #set_col = ui.input(label=txt.get('Colors'), value=config.get('col1')[1:]+config.get('col2')[1:]).classes('w-full').props('outlined')
                 set_col = ui.select(label=txt.get('Colors'), options=colors, value=colors[int(config.get('colors'))]
                                     ).classes('w-full').props('outlined')
                 ui.button(text=txt.get('Apply'), on_click=go_save_settings)
@@ -348,11 +244,9 @@ class GUI: # template from https://github.com/zauberzeug/nicegui/blob/main/examp
                 ui.markdown('''
                 > my pet-project
                 > 
-                > music cast system for local network with web interface
+                > music cast service with web interface for local network
                 > 
-                > @tmedmc
-                > 
-                > started 23.11.2026
+                > github.com/tmedmc/musicast
                 ''')
 
         with ui.footer(fixed=True, elevated=True).classes('bg-secondary'):
@@ -452,6 +346,14 @@ def apply_filter(filtre: str) -> list:
         tmp = [-1]
     return tmp
 
+def create_folders(path: str):
+    tmp = os.path.join(path, 'data')
+    if not os.path.exists(tmp):
+        subprocess.run(['mkdir', '-p', tmp])
+    tmp = os.path.join(path, 'music')
+    if not os.path.exists(tmp):
+        subprocess.run(['mkdir', '-p', tmp])
+
 def next_track() -> dict: # TODO no-allow-same-track
     n = random.choice(apply_filter(playlist_filter))
     path = db.read(n, 'path')
@@ -527,6 +429,8 @@ def scan_process():  # scan dir process
                 scan_progress = i / scan_count
                 time.sleep(1)
         scan_progress = 1.0
+        while not flag.scan('repeat') and not flag.scan('reset') and not flag.scan('exit'):  # stop if not repeat or reset
+            time.sleep(1)
         if flag.scan('reset', True):
             log.debug('SCAN was reset')
         else:
@@ -562,10 +466,10 @@ def cast_process():
 
 ''' GLOBAL '''
 app_name = 'Musicats'
-app_version = 'v1.9'
+app_version = 'v1.10'
 app_path = os.getcwd()
-data_path = os.path.join(app_path, 'data')  # FIXME for docker
-# TESTME os.mkdir(data_path)
+create_folders(app_path)
+data_path = os.path.join(app_path, 'data')
 scan_progress = 0.0
 scan_permission_error = False
 
@@ -582,6 +486,8 @@ colcode = ['585-dfd', '84e-bad', 'e73-ecc', '494-be9', '778-fc6']
 config.get('colors', '0')
 flag = Flags()
 flag.to_main('next_track')
+if config.get('endless', '0') == '1':
+    flag.to_scan('repeat')
 playlist_filter = config.get('filter', '')
 ip_local = "0.0.0.0"  # get_local_ip()
 port_cast = config.get('port_cast', '8901')
@@ -608,6 +514,12 @@ thr_gui.start()
 
 while True:  # main loop
 
+    # resets
+    if flag.main('reset_like', True):
+        db.write(track['n'], ('like', 'dis'), ('', ''))
+    if flag.main('reset_play', True):
+        db.write(track['n'], ('play', 'skip'), ('', ''))
+    # next
     if flag.main('next_track'):  # select next track
         c = False  # changes
         # add playd
@@ -637,7 +549,6 @@ while True:  # main loop
             flag.main('next_track', True)
         else:
             time.sleep(1)
-
     # emits to GUI thread
     thr_gui.track_path.emit(track['path'])
     thr_gui.stats.emit(total_data())

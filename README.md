@@ -1,6 +1,6 @@
 
 # Musicast
-Music cast service with web interface for local network
+Music cast service with web interface for local music storage in home network
 
 ## Quick start with Docker
 on Debian-like

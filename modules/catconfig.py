@@ -25,13 +25,12 @@ class CatConfig:
         else:
             return tmp
 
-    def save(self): # TESTME save config to file
-        # TODO first line with title
+    def save(self):  # save config to file
         with open(self.path, 'w', encoding='utf-8') as f:
             for key in self.config.keys():
                 f.writelines(f'{key} = {self.config[key]} \n')
 
-    def load(self): # TESTME load config from file
+    def load(self):  # load config from file
         self.config.clear()
         with open(self.path, 'r', encoding='utf-8') as f:
             tmp = f.readline()

@@ -3,6 +3,7 @@ music/
 __pycache__
 .idea
 .git
+debug/
 .gitignore
 .venv
 *.md
