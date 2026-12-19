@@ -1,7 +1,7 @@
 
 # Musicast
 Music cast service with web interface for local music storage in home network
-
+<img width="327" height="640" alt="screenshot110" src="https://github.com/user-attachments/assets/3d584aec-94a7-44aa-90da-fb5b75dc63fb" />
 ## Quick start with Docker
 on Debian-like
 ``` bash
